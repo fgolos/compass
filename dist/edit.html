@@ -52,7 +52,7 @@ input::placeholder{color:var(--muted);opacity:.7}
   </div>
   <span style="font-size:30px" aria-hidden="true">🧭</span>
 </header>
-<p class="note">Изменения сохраняются коммитом в GitHub и появляются на сайте после автоматического деплоя. Правка меню не меняет сами чаты в ChatGPT.</p>
+<p class="note">Изменения сохраняются коммитом в GitHub и видны на сайте сразу после сохранения. Правка меню не меняет сами чаты в ChatGPT.</p>
 <div id="app"><p class="note">Загрузка…</p></div>
 </main>
 <div class="savebar" hidden id="savebar">
@@ -252,7 +252,7 @@ saveBtn.onclick = async () => {
     state.groups.forEach(g => { delete g.isNew; });
     render();
     statusEl.className = '';
-    statusEl.textContent = 'Сохранено ✓ Сайт обновится после деплоя (~30 с). ';
+    statusEl.textContent = 'Сохранено ✓ Изменения уже на сайте. ';
     if (body.commit) {
       const a = document.createElement('a');
       a.href = body.commit;

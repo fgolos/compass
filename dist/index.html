@@ -3,7 +3,10 @@
 #japan .grid{grid-template-columns:repeat(2,minmax(0,1fr))}
 </style></head><body><main><header><div><p class="eyebrow">Мои чаты</p><h1>🧭 Компас</h1></div><span class="compass" aria-hidden="true">🧭</span></header><p class="project-label">Новый разговор в проекте</p><div class="projects" id="projects"></div><nav class="toolbar" aria-label="Группы чатов"><div class="tabs" id="tabs"></div></nav><div id="groups"></div><footer><div class="footer-line"><span id="total"></span><span>Под рукой</span></div><p class="hint">Обновить список: «Добавь в Компас» + название и ссылка на чат.</p><p class="hint"><a href="edit.html">✎ Редактировать на сайте</a></p></footer><noscript>Для отображения меню включи JavaScript.</noscript></main><script>
 const arrow='<svg class="arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M6 18 18 6M6 6h12v12"/></svg>';
-fetch('chats.json',{cache:'no-store'}).then(r=>{if(!r.ok)throw Error();return r.json()}).then(data=>{
+const isData=d=>d&&Array.isArray(d.projects)&&Array.isArray(d.groups);
+fetch('api/load',{cache:'no-store'}).then(r=>{if(!r.ok)throw Error();return r.json()}).then(b=>{if(!isData(b.data))throw Error();return b.data})
+.catch(()=>fetch('chats.json',{cache:'no-store'}).then(r=>{if(!r.ok)throw Error();return r.json()}).then(d=>{if(!isData(d))throw Error();return d}))
+.then(data=>{
  for(const [icon,name,url] of data.projects){let a=document.createElement('a');a.className='project';a.href=url;a.title='Открыть проект '+name+' для нового разговора';a.innerHTML='<span aria-hidden="true">'+icon+'</span><span>'+name+'</span><span class="plus" aria-hidden="true">+</span>';document.querySelector('#projects').append(a)}
  let selected='all';try{selected=sessionStorage.getItem('now-group')||'all'}catch{}
  const cats=[{id:'all',name:'Все'},...data.groups];if(!cats.some(c=>c.id===selected))selected='all';
