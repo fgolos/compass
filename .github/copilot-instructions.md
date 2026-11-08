@@ -10,7 +10,7 @@ This is a private, mobile-first Russian ChatGPT conversation launcher. Preserve 
 - Changing the menu does not modify the real ChatGPT conversation.
 - Run `python3 scripts/validate.py` after data edits; review the diff. For UI edits also verify in a browser at mobile width.
 - Never store secrets in code. Never make this repo or site public without an explicit owner request. Hosting authentication must protect JSON and assets as well as the HTML route.
-- Vercel deploys must use `dist` as output and no build step. Before connecting Git or making the first deployment, enable Deployment Protection for All Deployments with Vercel Authentication on Production and Preview. Verify `chats.json`, assets, and generated deployment URLs are protected; never create shareable links or bypasses.
-- The Vercel project must be created without deploying first, then protected, then connected to the private GitHub repo. Keep the existing Sites URL and deployment active until the protected Vercel site is verified on iPhone.
 - A browser localStorage copy is not an acceptable replacement for shared, durable data. Discuss persistence and conflicts before adding a multi-device editor.
 - Do not add frameworks, a database, analytics, a drag-and-drop editor or deployment infrastructure unless needed for the current request.
+
+- Migration to GitHub/Vercel is complete (owner confirmed 2026-11-08). Read AGENTS.md for chat-driven content changes. The retired Sites and OneNote versions must not be used or recreated. Preserve existing Vercel access controls; deploy dist without a build step.
