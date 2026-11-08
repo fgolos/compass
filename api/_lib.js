@@ -2,9 +2,9 @@
 // Файлы с префиксом «_» Vercel не публикует как маршруты.
 'use strict';
 
-const REPO = process.env.COMPASS_REPO || 'fgolos/compass';
+const REPO = process.env.COMPASS_REPO || 'fgolos/compass-data';
 const BRANCH = process.env.COMPASS_BRANCH || 'main';
-const FILE_PATH = 'dist/chats.json';
+const FILE_PATH = process.env.COMPASS_FILE || 'chats.json';
 const API_BASE = `https://api.github.com/repos/${REPO}/contents/${encodeURIComponent(FILE_PATH).replace(/%2F/g, '/')}`;
 
 function httpError(status, message) {

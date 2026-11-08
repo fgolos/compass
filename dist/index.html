@@ -5,7 +5,6 @@
 const arrow='<svg class="arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M6 18 18 6M6 6h12v12"/></svg>';
 const isData=d=>d&&Array.isArray(d.projects)&&Array.isArray(d.groups);
 fetch('api/load',{cache:'no-store'}).then(r=>{if(!r.ok)throw Error();return r.json()}).then(b=>{if(!isData(b.data))throw Error();return b.data})
-.catch(()=>fetch('chats.json',{cache:'no-store'}).then(r=>{if(!r.ok)throw Error();return r.json()}).then(d=>{if(!isData(d))throw Error();return d}))
 .then(data=>{
  for(const [icon,name,url] of data.projects){let a=document.createElement('a');a.className='project';a.href=url;a.title='Открыть проект '+name+' для нового разговора';a.innerHTML='<span aria-hidden="true">'+icon+'</span><span>'+name+'</span><span class="plus" aria-hidden="true">+</span>';document.querySelector('#projects').append(a)}
  let selected='all';try{selected=sessionStorage.getItem('now-group')||'all'}catch{}
