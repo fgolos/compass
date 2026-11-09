@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Быстрый локальный сервер разработки: статика из dist/ плюс api/load и
 // api/save без пересборки на каждый запрос (в отличие от `npx vercel dev`).
-// Запуск: node scripts/dev.js [порт]. Переменные читаются из .env.
+// Запуск: npm run dev [-- порт] (node scripts/dev.js). Переменные читаются из .env.
 'use strict';
 
 const fs = require('fs');
