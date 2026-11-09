@@ -13,8 +13,10 @@ const API_BASE = `https://api.github.com/repos/${REPO}/contents/${encodeURICompo
 
 // Локальный режим разработки: COMPASS_LOCAL_FILE в .env указывает на
 // локальную копию chats.json — load/save работают с ней без коммитов в GitHub.
-// В production игнорируется: файловая система Vercel эфемерна.
-const LOCAL_FILE = process.env.VERCEL_ENV === 'production' ? '' : process.env.COMPASS_LOCAL_FILE || '';
+// На деплоях Vercel (production и preview) игнорируется: файловая система
+// там эфемерна, сохранённое пропадёт; для preview задавать COMPASS_BRANCH.
+const DEPLOYED = process.env.VERCEL_ENV === 'production' || process.env.VERCEL_ENV === 'preview';
+const LOCAL_FILE = DEPLOYED ? '' : process.env.COMPASS_LOCAL_FILE || '';
 
 function httpError(status, message) {
   const e = new Error(message);
