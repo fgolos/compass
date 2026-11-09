@@ -78,6 +78,11 @@ let data=null,sha=null,pristine='',editing=false,dirty=false,open=null;
 const $=s=>document.querySelector(s);
 const el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e};
 const setDirty=()=>{dirty=true};
+// iPhone/iPad: ссылка chatgpt.com открывает приложение, но в проект оно не
+// переходит. Вместо неё запускаем одноимённый шорткат с действием
+// «Start chat in {project}» (Shortcuts, схема Apple shortcuts://).
+const IOS=/iPad|iPhone|iPod/.test(navigator.userAgent)||(navigator.userAgent.includes('Mac')&&'ontouchend' in document);
+const projectHref=p=>IOS?'shortcuts://run-shortcut?name='+encodeURIComponent(p[1]):p[2];
 addEventListener('beforeunload',e=>{if(dirty){e.preventDefault();e.returnValue=''}});
 
 // Транслитерация для стабильных ID новых групп; существующие ID не меняются.
@@ -124,7 +129,7 @@ function renderProjects(){
    a.type='button';
    a.onclick=()=>{open=(open&&open.ref===p)?null:{kind:'project',ref:p};render()};
   }else{
-   a.href=p[2];a.title='Новый разговор в проекте '+p[1];
+   a.href=projectHref(p);a.title='Новый разговор в проекте '+p[1];
    const pl=el('span','plus','+');pl.setAttribute('aria-hidden','true');a.append(pl);
   }
   box.append(a);
