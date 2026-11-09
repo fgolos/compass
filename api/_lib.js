@@ -2,10 +2,19 @@
 // Файлы с префиксом «_» Vercel не публикует как маршруты.
 'use strict';
 
+const crypto = require('crypto');
+const fsp = require('fs/promises');
+const path = require('path');
+
 const REPO = process.env.COMPASS_REPO || 'fgolos/compass-data';
 const BRANCH = process.env.COMPASS_BRANCH || 'main';
 const FILE_PATH = process.env.COMPASS_FILE || 'chats.json';
 const API_BASE = `https://api.github.com/repos/${REPO}/contents/${encodeURIComponent(FILE_PATH).replace(/%2F/g, '/')}`;
+
+// Локальный режим разработки: COMPASS_LOCAL_FILE в .env указывает на
+// локальную копию chats.json — load/save работают с ней без коммитов в GitHub.
+// В production игнорируется: файловая система Vercel эфемерна.
+const LOCAL_FILE = process.env.VERCEL_ENV === 'production' ? '' : process.env.COMPASS_LOCAL_FILE || '';
 
 function httpError(status, message) {
   const e = new Error(message);
@@ -24,21 +33,68 @@ function ghHeaders() {
   };
 }
 
-async function fetchFile() {
+// Git blob SHA содержимого — тот же формат, что отдаёт GitHub Contents API.
+function blobSha(content) {
+  const buf = Buffer.from(content, 'utf8');
+  return crypto.createHash('sha1').update(`blob ${buf.length}\0`).update(buf).digest('hex');
+}
+
+function localPath() {
+  return path.resolve(process.cwd(), LOCAL_FILE);
+}
+
+function parseData(text, where) {
+  try {
+    return JSON.parse(text);
+  } catch {
+    throw httpError(502, `chats.json ${where} повреждён`);
+  }
+}
+
+async function fetchLocalFile() {
+  const file = localPath();
+  let text;
+  try {
+    text = await fsp.readFile(file, 'utf8');
+  } catch (e) {
+    if (e.code !== 'ENOENT') throw httpError(500, `Не удалось прочитать ${LOCAL_FILE}`);
+    // Первый запуск: один раз скачать данные из GitHub и работать с копией.
+    if (!process.env.GITHUB_TOKEN) {
+      throw httpError(500, `Нет файла ${LOCAL_FILE}; положите туда копию chats.json или задайте GITHUB_TOKEN для первичного скачивания`);
+    }
+    const { data } = await fetchRemoteFile();
+    text = JSON.stringify(data, null, 2) + '\n';
+    await fsp.mkdir(path.dirname(file), { recursive: true });
+    await fsp.writeFile(file, text, 'utf8');
+    console.log(`compass: ${LOCAL_FILE} создан из ${REPO}; дальше работаем локально`);
+  }
+  return { data: parseData(text, `(${LOCAL_FILE})`), sha: blobSha(text) };
+}
+
+async function putLocalFile(content, sha) {
+  const file = localPath();
+  let current;
+  try {
+    current = await fsp.readFile(file, 'utf8');
+  } catch {
+    throw httpError(409, 'Локальный файл не найден. Перезагрузите редактор.');
+  }
+  if (blobSha(current) !== sha) {
+    throw httpError(409, 'Список изменился в другом месте. Перезагрузите редактор и повторите правку.');
+  }
+  await fsp.writeFile(file, content, 'utf8');
+  return { content: { sha: blobSha(content) } };
+}
+
+async function fetchRemoteFile() {
   const res = await fetch(`${API_BASE}?ref=${BRANCH}`, { headers: ghHeaders() });
   if (!res.ok) throw httpError(502, `GitHub не отдал файл (${res.status})`);
   const body = await res.json();
   const text = Buffer.from(body.content, 'base64').toString('utf8');
-  let data;
-  try {
-    data = JSON.parse(text);
-  } catch {
-    throw httpError(502, 'chats.json в репозитории повреждён');
-  }
-  return { data, sha: body.sha };
+  return { data: parseData(text, 'в репозитории'), sha: body.sha };
 }
 
-async function putFile(content, sha) {
+async function putRemoteFile(content, sha) {
   const res = await fetch(API_BASE, {
     method: 'PUT',
     headers: { ...ghHeaders(), 'Content-Type': 'application/json' },
@@ -55,6 +111,14 @@ async function putFile(content, sha) {
   }
   if (!res.ok) throw httpError(502, `GitHub не принял изменения (${res.status})`);
   return body;
+}
+
+function fetchFile() {
+  return LOCAL_FILE ? fetchLocalFile() : fetchRemoteFile();
+}
+
+function putFile(content, sha) {
+  return LOCAL_FILE ? putLocalFile(content, sha) : putRemoteFile(content, sha);
 }
 
 // Зеркало правил scripts/validate.py; возвращает каноническую копию данных.
