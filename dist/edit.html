@@ -249,18 +249,9 @@ saveBtn.onclick = async () => {
     if (!res.ok) throw Error(body.error || 'Ошибка сохранения (' + res.status + ')');
     sha = body.sha || sha;
     dirty = false;
-    state.groups.forEach(g => { delete g.isNew; });
-    render();
-    statusEl.className = '';
-    statusEl.textContent = 'Сохранено ✓ Изменения уже на сайте. ';
-    if (body.commit) {
-      const a = document.createElement('a');
-      a.href = body.commit;
-      a.textContent = 'Коммит';
-      a.target = '_blank';
-      a.rel = 'noopener';
-      statusEl.append(a);
-    }
+    setStatus('Сохранено ✓');
+    // Возврат на главную: изменения уже на сайте, оставаться незачем.
+    setTimeout(() => { location.href = './'; }, 400);
   } catch (e) {
     setStatus(e.message + (/изменился/.test(e.message) ? ' ' : ''), true);
     if (/изменился/.test(e.message)) {
@@ -272,7 +263,6 @@ saveBtn.onclick = async () => {
       b.onclick = () => { dirty = false; location.reload(); };
       statusEl.append(b);
     }
-  } finally {
     saveBtn.disabled = false;
   }
 };
@@ -296,7 +286,7 @@ fetch('api/load', { cache: 'no-store' })
     app.textContent = '';
     const p = document.createElement('p');
     p.className = 'note';
-    p.textContent = e.message + ' Редактор работает только на Vercel с настроенным GITHUB_TOKEN; локально запустите npx vercel dev.';
+    p.textContent = e.message + ' Редактор работает через api/load и api/save; локально запустите npm run dev.';
     app.append(p);
   });
 </script>
