@@ -31,6 +31,7 @@ body.editing .edit-btn{background:var(--active);color:var(--onactive);border-col
 .row.editable{cursor:pointer;padding-left:4px}
 .row.sel{background:var(--bg)}
 .row.dragging{opacity:.6;background:var(--lime)}
+.group.dragging{opacity:.6}
 .handle{flex:none;width:40px;min-height:44px;border:none;background:none;color:var(--muted);font-size:17px;touch-action:none;cursor:grab}
 .emoji{font-size:19px;flex:none;width:24px;text-align:center}
 .name{min-width:0;flex:1;font-size:15px;line-height:1.25;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -171,6 +172,11 @@ function renderGroups(){
  data.groups.forEach((g,gi)=>{
   const section=el('section','group');section.id=g.id;
   const h=el('h2');
+  if(editing){
+   const hd=el('button','handle','≡');hd.type='button';hd.setAttribute('aria-label','Перетащить группу '+g.name);
+   attachDrag(hd,section,'.group',data.groups);
+   h.append(hd);
+  }
   h.append(el('span',null,g.icon+' '+(g.name||'(группа)')),el('span','count',String(g.items.length)));
   if(editing){
    h.append(el('span','spacer'));
@@ -207,7 +213,7 @@ function rowEl(it,g){
   a.classList.add('editable');
   if(open&&open.ref===it)a.classList.add('sel');
   const hd=el('button','handle','≡');hd.type='button';hd.setAttribute('aria-label','Перетащить «'+it[1]+'»');
-  attachDrag(hd,a,g);
+  attachDrag(hd,a,'.row',g.items);
   a.append(hd);
  }else if(url){a.href=url}
  const em=el('span','emoji',it[0]);em.setAttribute('aria-hidden','true');
@@ -259,30 +265,32 @@ function groupEditor(g,gi){
  return p;
 }
 
-// Перетаскивание внутри группы на нативных pointer events; порядок фиксируется
-// в состоянии на отпускании. Межгрупповой перенос — через select «Переместить».
-function attachDrag(handle,row,g){
+// Перетаскивание на нативных pointer events: строки внутри группы и целые
+// группы по странице; порядок фиксируется в состоянии на отпускании.
+// Межгрупповой перенос чата — через select «Переместить».
+function attachDrag(handle,item,selector,items){
  handle.onpointerdown=e=>{
   e.preventDefault();
-  const list=row.parentElement;
-  for(const x of list.querySelectorAll('.panel'))x.remove();
+  const box=item.parentElement;
+  for(const x of box.querySelectorAll('.panel'))x.remove();
   open=null;
-  const rows=()=>[...list.children].filter(x=>x.classList.contains('row'));
-  const from=rows().indexOf(row);
-  row.classList.add('dragging');
+  const els=()=>[...box.children].filter(x=>x.matches(selector));
+  const from=els().indexOf(item);
+  item.classList.add('dragging');
   try{handle.setPointerCapture(e.pointerId)}catch{}
   const mv=ev=>{
    const y=ev.clientY;
    if(y<110)scrollBy(0,-10);else if(y>innerHeight-110)scrollBy(0,10);
    let ref=null;
-   for(const r of rows()){if(r===row)continue;const rc=r.getBoundingClientRect();if(y<rc.top+rc.height/2){ref=r;break}}
-   if(ref!==row&&ref!==row.nextElementSibling)list.insertBefore(row,ref);
+   for(const r of els()){if(r===item)continue;const rc=r.getBoundingClientRect();if(y<rc.top+rc.height/2){ref=r;break}}
+   if(!ref){const arr=els(),last=arr[arr.length-1];if(last===item)return;ref=last.nextElementSibling}
+   if(ref!==item&&ref!==item.nextElementSibling)box.insertBefore(item,ref);
   };
   const up=()=>{
    handle.onpointermove=handle.onpointerup=handle.onpointercancel=null;
-   row.classList.remove('dragging');
-   const to=rows().indexOf(row);
-   if(to>-1&&to!==from){const [m]=g.items.splice(from,1);g.items.splice(to,0,m);setDirty()}
+   item.classList.remove('dragging');
+   const to=els().indexOf(item);
+   if(to>-1&&to!==from){const [m]=items.splice(from,1);items.splice(to,0,m);setDirty()}
    render();
   };
   handle.onpointermove=mv;handle.onpointerup=up;handle.onpointercancel=up;
