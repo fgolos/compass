@@ -13,8 +13,8 @@ h1{font-size:20px;letter-spacing:-.5px;margin:0;font-weight:650}
 .tabs{display:flex;gap:5px;overflow-x:auto;scrollbar-width:none;flex:1}
 .tabs::-webkit-scrollbar{display:none}
 button{font:inherit;cursor:pointer}
-.tab{white-space:nowrap;border:1px solid var(--line);border-radius:99px;padding:8px 12px;background:transparent;color:var(--muted);font-size:13px;min-height:44px}
-.tab[aria-pressed=true]{background:var(--active);color:var(--onactive);border-color:var(--active)}
+.tab{white-space:nowrap;border:1px solid var(--line);border-radius:99px;padding:8px 12px;background:transparent;color:var(--muted);font-size:13px;min-height:44px;transition:background .15s,color .15s}
+.tab.hit{background:var(--active);color:var(--onactive);border-color:var(--active)}
 .edit-btn{flex:none;width:44px;height:44px;border:1px solid var(--line);border-radius:99px;display:flex;align-items:center;justify-content:center;color:var(--muted);text-decoration:none;font-size:16px;background:var(--card)}
 .group{margin:8px 0 12px;scroll-margin-top:62px}
 .group h2{font-size:11px;font-weight:650;letter-spacing:.8px;text-transform:uppercase;color:var(--muted);margin:0 0 5px 2px}
@@ -47,32 +47,10 @@ const isData=d=>d&&Array.isArray(d.projects)&&Array.isArray(d.groups);
 fetch('api/load',{cache:'no-store'}).then(r=>{if(!r.ok)throw Error();return r.json()}).then(b=>{if(!isData(b.data))throw Error();return b.data})
 .then(data=>{
  for(const [icon,name,url] of data.projects){const a=document.createElement('a');a.className='project';a.href=url;a.title='Новый разговор в проекте '+name;a.innerHTML='<span aria-hidden="true"></span><span></span><span class="plus" aria-hidden="true">+</span>';a.children[0].textContent=icon;a.children[1].textContent=name;document.querySelector('#projects').append(a)}
- // Табы — переход к группе, не фильтр: всё всегда на странице.
- let tapHold = 0; // 1 после тапа: подсветку держит выбор пользователя до его ручного скролла
- let marked=null;
- const mark=id=>{
-  if(id===marked)return;marked=id;
-  for(const b of document.querySelectorAll('.tab')){const on=b.dataset.group===id;b.setAttribute('aria-pressed',String(on));if(on)b.scrollIntoView({block:'nearest',inline:'nearest',behavior:'smooth'})}
- };
- for(const g of data.groups){const b=document.createElement('button');b.type='button';b.className='tab';b.dataset.group=g.id;b.textContent=g.name;b.setAttribute('aria-pressed','false');b.onclick=()=>{tapHold=1;mark(g.id);document.getElementById(g.id).scrollIntoView({block:'start'})};document.querySelector('#tabs').append(b)}
+ // Табы — спокойные кнопки-переходы: ничего не отслеживают и не двигаются сами.
+ // Подсветка — только краткая реакция на нажатие.
+ for(const g of data.groups){const b=document.createElement('button');b.type='button';b.className='tab';b.textContent=g.name;b.onclick=()=>{b.classList.add('hit');setTimeout(()=>b.classList.remove('hit'),350);document.getElementById(g.id).scrollIntoView({block:'start'})};document.querySelector('#tabs').append(b)}
  for(const g of data.groups){const section=document.createElement('section');section.className='group';section.id=g.id;const title=document.createElement('h2');title.textContent=g.icon+' '+g.name;const n=document.createElement('span');n.className='count';n.textContent=g.items.length;title.append(n);section.append(title);const list=document.createElement('div');list.className='list';for(const [icon,name,,url] of g.items){const a=document.createElement(url?'a':'div');a.className='row'+(url?'':' disabled');if(url)a.href=url;else a.setAttribute('aria-disabled','true');const em=document.createElement('span');em.className='emoji';em.textContent=icon;em.setAttribute('aria-hidden','true');const strong=document.createElement('span');strong.className='name';strong.textContent=name;a.append(em,strong);if(url)a.insertAdjacentHTML('beforeend',arrow);list.append(a)}section.append(list);document.querySelector('#groups').append(section)}
  const all=data.groups.flatMap(g=>g.items);document.querySelector('#total').textContent=all.filter(x=>x[3]).length+' чатов';
- // Подсветка таба текущей группы при скролле.
- // Скроллспай: активна последняя группа выше «линии чтения». Линия плывёт от
- // тулбара (вверху страницы) к нижнему краю (у дна), поэтому подсветка проходит
- // все табы по порядку даже на короткой странице. После тапа подсветку держит
- // выбор пользователя до его ручного скролла.
- const spy=()=>{
-  if(tapHold)return;
-  const max=document.documentElement.scrollHeight-innerHeight;
-  const f=max>0?Math.min(1,scrollY/max):0;
-  const line=120+f*(innerHeight-140);
-  let act=data.groups[0]&&data.groups[0].id;
-  for(const s of document.querySelectorAll('.group'))if(s.getBoundingClientRect().top<=line)act=s.id;
-  if(act)mark(act);
- };
- addEventListener('scroll',()=>requestAnimationFrame(spy),{passive:true});
- for(const ev of ['wheel','touchmove'])addEventListener(ev,()=>{tapHold=0},{passive:true});
- spy();
 }).catch(()=>{document.querySelector('#groups').textContent='Не удалось загрузить список. Обнови страницу.'});
 </script></body></html>
