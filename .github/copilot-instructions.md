@@ -13,4 +13,4 @@ This is a private, mobile-first Russian ChatGPT conversation launcher. Preserve 
 - A browser localStorage copy is not an acceptable replacement for shared, durable data. Content persistence goes through GitHub commits with blob-SHA conflict detection (409 on stale saves).
 - Do not add frameworks, a database, analytics or deployment infrastructure unless needed for the current request. The editor's drag-and-drop is native pointer events — keep it dependency-free.
 
-- Migration to GitHub/Vercel is complete (owner confirmed 2026-11-08). Read AGENTS.md for chat-driven content changes. The retired Sites and OneNote versions must not be used or recreated. Preserve existing Vercel access controls; deploy dist without a build step.
+- Migration to GitHub/Vercel is complete (owner confirmed 2026-11-08). Read AGENTS.md for chat-driven content changes. The retired Sites and OneNote versions must not be used or recreated. Preserve existing Vercel access controls; follow the current deployment configuration for interface changes.
