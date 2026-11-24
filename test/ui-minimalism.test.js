@@ -52,4 +52,14 @@ test('editor uses fixed cancel/save actions instead of a close FAB', () => {
   assert.match(page, /if\(!editing\|\|saving\)return/);
   assert.match(page, /if\(dirty&&!confirm\('Выйти без сохранения\? Изменения будут потеряны\.'\)\)return/);
   assert.match(page, /\$\('#cancel'\)\.focus\(\)/);
+  assert.match(page, /if\('ResizeObserver' in window\)/);
+  assert.match(page, /resizeObserver\.observe\(\$\('#savebar'\)\)/);
+  assert.match(page, /res\.status===409\?'Список изменился/);
+  assert.match(page, /Перезагрузить и потерять несохранённые изменения/);
+  assert.match(page, /if\(reloadButton\)reloadButton\.focus\(\)/);
+});
+
+test('active drag cannot commit a reorder once saving starts', () => {
+  assert.match(page, /const mv=ev=>\{\s*if\(saving\)return;/);
+  assert.match(page, /const up=\(\)=>\{\s*handle\.onpointermove=handle\.onpointerup=handle\.onpointercancel=null;\s*item\.classList\.remove\('dragging'\);\s*if\(saving\)return;/);
 });

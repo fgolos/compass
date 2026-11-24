@@ -46,7 +46,7 @@ body.editing .edit-btn{display:none}
 .chev{color:var(--muted);font-size:13px;opacity:.6;flex:none}
 .arrow{width:14px;height:14px;opacity:.4;flex:none}
 .disabled{opacity:.55}
-.row:focus-visible,.edit-btn:focus-visible,.btn:focus-visible,.mini:focus-visible,.handle:focus-visible,.group-toggle:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #829341;outline-offset:-3px}
+.row:focus-visible,.edit-btn:focus-visible,.btn:focus-visible,.btn-save:focus-visible,.btn-cancel:focus-visible,.mini:focus-visible,.handle:focus-visible,.group-toggle:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #829341;outline-offset:-3px}
 a,button{touch-action:manipulation}
 input,select{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 12px;min-height:44px;width:100%;font-size:16px;min-width:0}
 input::placeholder{color:var(--muted);opacity:.7}
@@ -67,10 +67,11 @@ select{flex:1;appearance:none;-webkit-appearance:none}
 .btn-save{background:var(--active);color:var(--onactive);border-color:var(--active)}
 .btn-cancel{background:var(--card);color:var(--ink)}
 .btn-save:disabled{opacity:.5}
-#status{flex:1;min-width:0;font-size:12px;color:var(--muted);line-height:1.4;overflow-wrap:anywhere}
+#status{flex:1;min-width:0;font-size:12px;color:var(--muted);line-height:1.4;overflow-wrap:anywhere;max-height:4.2em;overflow:auto}
 #status.err{color:var(--danger)}
-#toast{position:fixed;left:14px;right:14px;bottom:calc(20px + env(safe-area-inset-bottom));z-index:4;background:var(--active);color:var(--onactive);border-radius:99px;padding:11px 18px;font-size:13px;pointer-events:none;opacity:0;transition:opacity .25s;text-align:center}
+#toast{position:fixed;left:14px;right:14px;bottom:calc(70px + env(safe-area-inset-bottom));z-index:4;background:var(--active);color:var(--onactive);border-radius:99px;padding:11px 18px;font-size:13px;pointer-events:none;opacity:0;transition:opacity .25s;text-align:center}
 #toast.show{opacity:1}
+@media(max-width:420px){.savebar-inner{flex-wrap:wrap}.savebar-inner #status{flex:1 0 100%;order:1}.savebar-actions{order:2;margin-left:auto}}
 @media(min-width:650px){.list{border-radius:16px}.group-toggle,.group h2>.handle,.group h2>.mini{min-height:30px}.archive-group .group-toggle{min-height:30px}}
 @media(prefers-color-scheme:dark){:root{--bg:#18251f;--ink:#eff1df;--muted:#a2ada2;--card:#223229;--line:#38483b;--active:#e9edb5;--onactive:#243c35;--lime:#35472a;--danger:#e2a493}}
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*{transition:none!important}}
@@ -89,6 +90,7 @@ html{scroll-behavior:smooth}
 'use strict';
 const arrowSvg='<svg class="arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M6 18 18 6M6 6h12v12"/></svg>';
 let data=null,sha=null,pristine='',editing=false,dirty=false,saving=false,open=null,collapsedGroups=new Set(),archiveCollapsed=true;
+let resizeObserver=null;
 const $=s=>document.querySelector(s);
 const el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e};
 const setDirty=()=>{dirty=true;syncSaveButton()};
@@ -123,6 +125,11 @@ const syncSaveButton=()=>{
  document.documentElement.style.setProperty('--savebar-height',bar.hidden?'150px':bar.offsetHeight+'px');
 };
 const setStatus=(t,err)=>{const s=$('#status');s.textContent=t;s.className=err?'err':'';syncSaveButton()};
+const syncSavebarHeight=()=>{
+ document.documentElement.style.setProperty('--savebar-height',$('#savebar').hidden?'150px':$('#savebar').offsetHeight+'px');
+};
+if('ResizeObserver' in window){resizeObserver=new ResizeObserver(syncSavebarHeight);resizeObserver.observe($('#savebar'))}
+addEventListener('resize',syncSavebarHeight);
 let toastTimer=0;
 function toast(t){const e=$('#toast');e.textContent=t;e.classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>e.classList.remove('show'),2200)}
 
@@ -450,6 +457,7 @@ function attachDrag(handle,item,selector,items){
   item.classList.add('dragging');
   try{handle.setPointerCapture(e.pointerId)}catch{}
   const mv=ev=>{
+   if(saving)return;
    const y=ev.clientY;
    if(y<110)scrollBy(0,-10);else if(y>innerHeight-110)scrollBy(0,10);
    let ref=null;
@@ -460,6 +468,7 @@ function attachDrag(handle,item,selector,items){
   const up=()=>{
    handle.onpointermove=handle.onpointerup=handle.onpointercancel=null;
    item.classList.remove('dragging');
+   if(saving)return;
    const to=els().indexOf(item);
    if(to>-1&&to!==from){const [m]=items.splice(from,1);items.splice(to,0,m);setDirty()}
    render();
@@ -488,6 +497,8 @@ $('#cancel').onclick=cancelEditing;
 
 $('#save').onclick=async()=>{
  if(!data||!editing||!dirty||saving)return;
+ const restoreSaveFocus=document.activeElement===$('#save');
+ let reloadButton=null;
  saving=true;
  syncSaveButton();
  const newIds=new Set(data.groups.filter(g=>g.isNew).map(g=>g.id));
@@ -516,7 +527,7 @@ $('#save').onclick=async()=>{
  try{
   const res=await fetch('api/save',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({data:payload,sha})});
   const body=await res.json().catch(()=>({}));
-  if(!res.ok)throw Error(body.error||'Ошибка сохранения ('+res.status+')');
+  if(!res.ok)throw Error(res.status===409?'Список изменился в другом месте. Перезагрузите редактор и повторите правку.':(body.error||'Ошибка сохранения ('+res.status+')'));
   sha=body.sha||sha;
   data={projects:payload.projects,groups:payload.groups,pinned:payload.pinned,archive:payload.archive};
   pristine=JSON.stringify(data);
@@ -528,11 +539,11 @@ $('#save').onclick=async()=>{
  }catch(e){
   setStatus(e.message+(/изменился/.test(e.message)?' ':''),true);
   if(/изменился/.test(e.message)){
-   const b=el('button','btn','Перезагрузить');b.type='button';b.style.minHeight='32px';
-   b.onclick=()=>{dirty=false;location.reload()};
-   $('#status').append(b);
+   reloadButton=el('button','btn','Перезагрузить');reloadButton.type='button';reloadButton.style.minHeight='32px';
+   reloadButton.onclick=()=>{if(dirty&&!confirm('Перезагрузить и потерять несохранённые изменения?'))return;dirty=false;location.reload()};
+   $('#status').append(reloadButton);
   }
- }finally{saving=false;syncSaveButton()}
+ }finally{saving=false;syncSaveButton();if(reloadButton)reloadButton.focus();else if(restoreSaveFocus&&editing)$('#save').focus()}
 };
 
 const isData=d=>d&&Array.isArray(d.projects)&&Array.isArray(d.groups)&&(d.pinned===undefined||(Array.isArray(d.pinned)&&d.pinned.every(url=>typeof url==='string')));
