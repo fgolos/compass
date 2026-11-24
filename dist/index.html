@@ -467,13 +467,14 @@ function attachDrag(handle,item,selector,items){
   };
   const up=()=>{
    handle.onpointermove=handle.onpointerup=handle.onpointercancel=null;
+   handle.onlostpointercapture=null;
    item.classList.remove('dragging');
-   if(saving)return;
+   if(saving){render();return}
    const to=els().indexOf(item);
    if(to>-1&&to!==from){const [m]=items.splice(from,1);items.splice(to,0,m);setDirty()}
    render();
   };
-  handle.onpointermove=mv;handle.onpointerup=up;handle.onpointercancel=up;
+  handle.onpointermove=mv;handle.onpointerup=up;handle.onpointercancel=up;handle.onlostpointercapture=up;
  };
 }
 

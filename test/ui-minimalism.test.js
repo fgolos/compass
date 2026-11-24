@@ -61,5 +61,6 @@ test('editor uses fixed cancel/save actions instead of a close FAB', () => {
 
 test('active drag cannot commit a reorder once saving starts', () => {
   assert.match(page, /const mv=ev=>\{\s*if\(saving\)return;/);
-  assert.match(page, /const up=\(\)=>\{\s*handle\.onpointermove=handle\.onpointerup=handle\.onpointercancel=null;\s*item\.classList\.remove\('dragging'\);\s*if\(saving\)return;/);
+  assert.match(page, /const up=\(\)=>\{\s*handle\.onpointermove=handle\.onpointerup=handle\.onpointercancel=null;\s*handle\.onlostpointercapture=null;\s*item\.classList\.remove\('dragging'\);\s*if\(saving\)\{render\(\);return\}/);
+  assert.match(page, /handle\.onpointercancel=up;handle\.onlostpointercapture=up/);
 });
