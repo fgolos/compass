@@ -662,7 +662,7 @@ function attachDrag(handle,item,selector,items,model){
  handle.onpointerdown=e=>{
   if(saving||e.button!==0)return;
   const box=item.parentElement,from=[...box.children].filter(x=>x.matches(selector)).indexOf(item);
-  let active=false,done=false,placeholder=null,lastX=e.clientX,lastY=e.clientY,scrollTimer=0,pointerId=e.pointerId;
+  let active=false,done=false,placeholder=null,lastX=e.clientX,lastY=e.clientY,scrollTimer=0,pointerId=e.pointerId,validDrop=false;
   const els=()=>[...box.children].filter(x=>x.matches(selector));
   const finish=cancel=>{
    if(done)return;done=true;clearInterval(scrollTimer);
@@ -681,7 +681,7 @@ function attachDrag(handle,item,selector,items,model){
   const cancelDrag=()=>finish(true),up=ev=>{
    if(ev.pointerId!==pointerId)return;
    const target=els().find(r=>{const rc=r.getBoundingClientRect();return ev.clientX>=rc.left&&ev.clientX<=rc.right&&ev.clientY>=rc.top&&ev.clientY<=rc.bottom});
-   finish(active&&!target);
+   finish(active&&!validDrop||!target);
   };
   const move=ev=>{
    if(ev.pointerId!==pointerId)return;
@@ -694,6 +694,7 @@ function attachDrag(handle,item,selector,items,model){
     scrollTimer=setInterval(()=>{const d=lastY<110?-10:lastY>innerHeight-110?10:0;if(d){scrollBy({top:d,behavior:'auto'});move({pointerId,clientX:lastX,clientY:lastY})}},50);
    }
    const target=els().find(r=>{const rc=r.getBoundingClientRect();return ev.clientX>=rc.left&&ev.clientX<=rc.right&&ev.clientY>=rc.top&&ev.clientY<=rc.bottom});
+   validDrop=!!target;
    if(!target)return;
    let ref=null;for(const r of els()){const rc=r.getBoundingClientRect();if(ev.clientY<rc.top+rc.height/2){ref=r;break}}
    if(ref)box.insertBefore(placeholder,ref);else box.append(placeholder);
