@@ -381,6 +381,7 @@ function pinButton(it){
 }
 
 function togglePin(it){
+ if(saving)return;
  const i=data.pinned.indexOf(it[3]);
  if(i<0)data.pinned.push(it[3]);
  else data.pinned.splice(i,1);
@@ -439,6 +440,7 @@ function groupEditor(g,gi){
 // Межгрупповой перенос чата — через select «Переместить».
 function attachDrag(handle,item,selector,items){
  handle.onpointerdown=e=>{
+  if(saving)return;
   e.preventDefault();
   const box=item.parentElement;
   for(const x of box.querySelectorAll('.panel'))x.remove();
