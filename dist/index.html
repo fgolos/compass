@@ -22,8 +22,8 @@ body.editing .edit-btn{display:none}
 .archive-group{margin-top:12px}
 .archive-group .group-toggle{font-size:15px;letter-spacing:0;text-transform:none}
 .archive-group .list{margin-top:3px}
-.archive-row{min-height:54px}
-.archive-row-content{display:flex;flex:1;min-width:0;flex-direction:column;gap:1px}
+.archive-row{min-height:54px;flex-wrap:wrap}
+.archive-row-content{display:flex;flex:1 1 120px;min-width:0;flex-direction:column;gap:1px}
 .archive-source{font-size:11px;font-weight:400;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .archive-row-button{width:100%;border:0;background:transparent;text-align:left;color:inherit;font:inherit}
 .archive-actions{flex-wrap:wrap}
@@ -36,11 +36,13 @@ body.editing .edit-btn{display:none}
 .row{display:flex;align-items:center;gap:10px;min-height:44px;padding:4px 12px;text-decoration:none;color:var(--ink);-webkit-tap-highlight-color:transparent}
 .row+.row,.panel.in-list+.row,.row+.panel.in-list{border-top:1px solid var(--line)}
 .row:active{background:var(--bg)}
-.row.editable{cursor:pointer;padding-left:4px}
+.row.editable{cursor:pointer;padding-left:4px;flex-wrap:wrap}
+.row.editable .name{flex:1 1 120px}
 .row.sel{background:var(--bg)}
 .row.dragging{opacity:.6;background:var(--lime)}
 .group.dragging{opacity:.6}
-.handle{flex:none;width:40px;min-height:44px;border:none;background:none;color:var(--muted);font-size:17px;touch-action:none;cursor:grab}
+.handle{flex:none;width:40px;min-height:44px;border:none;background:none;color:var(--muted);font-size:17px;touch-action:pan-y;cursor:grab}
+.drag-placeholder{display:block;min-height:44px;background:var(--lime);border:2px dashed var(--active);border-radius:8px;opacity:.8}
 .empty-list{padding:10px 12px;color:var(--muted);font-size:12px}
 .emoji{font-size:19px;flex:none;width:24px;text-align:center}
 .name{min-width:0;flex:1;font-size:15px;line-height:1.25;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -93,7 +95,7 @@ html{scroll-behavior:smooth;overflow-anchor:none}
 const arrowSvg='<svg class="arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M6 18 18 6M6 6h12v12"/></svg>';
 let data=null,sha=null,pristine='',editing=false,dirty=false,saving=false,open=null,collapsedGroups=new Set(),archiveCollapsed=true;
 let resizeObserver=null;
-let renderAnchor=null,restoreFocusKey=null;
+let renderAnchor=null,restoreFocusKey=null,activeDragCancel=null;
 const $=s=>document.querySelector(s);
 const el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e};
 const setDirty=()=>{dirty=true;syncSaveButton()};
@@ -137,6 +139,7 @@ let toastTimer=0;
 function toast(t){const e=$('#toast');e.textContent=t;e.classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>e.classList.remove('show'),2200)}
 
 function rememberViewport(){
+ if(renderAnchor)return;
  const visible=[...document.querySelectorAll('#focus-section .row,#groups .row')].find(row=>{
   const r=row.getBoundingClientRect();return r.bottom>0;
  });
@@ -146,7 +149,7 @@ function restoreViewport(){
  if(renderAnchor){
   const scope=renderAnchor.scope||'all';
   const row=[...document.querySelectorAll((scope==='groups'?'#groups ':'')+'.row[data-chat-url]')].find(e=>e.dataset.chatUrl===renderAnchor.key);
-  if(row)scrollBy(0,row.getBoundingClientRect().top-renderAnchor.offset);
+  if(row)scrollBy({top:row.getBoundingClientRect().top-renderAnchor.offset,behavior:'auto'});
  }
  if(restoreFocusKey){
   const target=[...document.querySelectorAll('[data-focus-key]')].find(e=>e.dataset.focusKey===restoreFocusKey);
@@ -156,6 +159,7 @@ function restoreViewport(){
  renderAnchor=null;
 }
 function render(){
+ if(activeDragCancel)activeDragCancel();
  rememberViewport();
  document.body.classList.toggle('editing',editing);
  const tg=$('#editToggle');tg.hidden=editing;tg.textContent='✎';
@@ -184,6 +188,7 @@ function renderFocus(){
  section.append(h);
  const list=el('div','list');
  list.dataset.groupId='pinned';
+ list.dataset.dropKind='pinned';
  if(editing)list.classList.add('drop-zone');
  for(const url of data.pinned){
   const chat=findChat(url);
@@ -211,6 +216,7 @@ function renderGroups(){
   let listId=GroupCollapseState.listId(gi,data.groups.map(group=>group.id));
   toggle.setAttribute('aria-expanded',String(!collapsed));
   toggle.setAttribute('aria-controls',listId);
+  toggle.dataset.groupId=g.id;
   toggle.disabled=editing;
   const indicator=document.createElementNS('http://www.w3.org/2000/svg','svg');
   indicator.setAttribute('class','collapse-indicator');
@@ -230,7 +236,7 @@ function renderGroups(){
    if(editing)return;
    if(collapsedGroups.has(g.id))collapsedGroups.delete(g.id);else collapsedGroups.add(g.id);
    saveCollapsedGroups();render();
-   document.querySelectorAll('#groups .group-toggle')[gi]?.focus();
+   [...document.querySelectorAll('#groups .group-toggle')].find(button=>button.dataset.groupId===g.id)?.focus();
   };
   h.append(toggle);
   if(editing){
@@ -243,6 +249,7 @@ function renderGroups(){
   if(editing&&open&&open.ref===g)section.append(groupEditor(g,gi));
   const list=el('div','list');
   list.dataset.groupId=g.id;
+  list.dataset.dropKind='group';
   if(editing)list.classList.add('drop-zone');
   for(const it of g.items){
    list.append(rowEl(it,g));
@@ -318,11 +325,13 @@ function renderArchive(root){
 }
 
 function archiveRowEl(entry){
- const row=el(editing?'button':'a','row archive-row'+(editing?' archive-row-button':''));
+ const row=el(editing?'div':'a','row archive-row'+(editing?' archive-row-button':''));
  if(editing){
-  row.type='button';
+  row.setAttribute('role','group');
+  row.setAttribute('aria-label','Архивная карточка «'+(entry.item[1]||'без названия')+'»');
   if(open&&open.ref===entry)row.classList.add('sel');
-  row.onclick=()=>{open=open&&open.ref===entry?null:{kind:'archive',ref:entry};render()};
+  const configure=btn('✎','Настроить архивную карточку',()=>{open=open&&open.ref===entry?null:{kind:'archive',ref:entry};render()});
+  row.append(configure);
  }else{
   row.href=entry.item[3];
  }
@@ -332,6 +341,15 @@ function archiveRowEl(entry){
  content.append(el('span','name',entry.item[1]||'(без названия)'));
  content.append(el('span','archive-source','Из категории: '+archiveSource(entry)));
  row.append(icon,content);
+ if(editing){
+  const origin=data.groups.find(g=>g.id===entry.groupId);
+  if(origin)row.append(btn('Восстановить','Восстановить карточку',()=>{if(ArchiveOperations.restoreItem(data,entry)){open=null;setDirty();render()}},'quick-action'));
+  row.append(btn('Удалить','Удалить карточку из архива',()=>{
+   if(confirm('Удалить «'+(entry.item[1]||'без названия')+'» из архива Компаса? Разговор в ChatGPT не удалится.')){
+    ArchiveOperations.deleteArchivedItem(data,entry);open=null;setDirty();render();
+   }
+  },'btn-del quick-action'));
+ }
  if(!editing)row.insertAdjacentHTML('beforeend',arrowSvg);
  return row;
 }
@@ -396,8 +414,7 @@ function rowEl(it,g,focused=false){
  const a=el(editing?'div':(url?'a':'div'),'row'+(!editing&&!url?' disabled':''));
  if(editing){
   a.classList.add('editable');
-  a.tabIndex=0;
-  a.setAttribute('role','button');
+  a.setAttribute('role','group');
   a.setAttribute('aria-label','Редактировать «'+(it[1]||'без названия')+'»');
   a.dataset.chatUrl=it[3]||'new-chat';
   if(!focused&&open&&open.ref===it)a.classList.add('sel');
@@ -412,9 +429,9 @@ function rowEl(it,g,focused=false){
  if(editing){
   if(!focused){
    const openEditor=()=>{open=(open&&open.ref===it)?null:{kind:'item',ref:it};render()};
-   a.onclick=e=>{if(a._dragMoved){a._dragMoved=false;return}if(e.target.closest('.handle,.pin-btn,.quick-action'))return;openEditor()};
-   a.onkeydown=e=>{if((e.key==='Enter'||e.key===' ')&&!e.target.closest('button,input,select')){e.preventDefault();openEditor()}};
-   const pen=el('span','chev','✎');pen.setAttribute('aria-hidden','true');a.append(pen);
+   a.onclick=e=>{if(a._dragMoved){a._dragMoved=false;return}if(e.target.closest('.handle,.pin-btn,.quick-action,.edit-action'))return;openEditor()};
+   const pen=btn('✎','Редактировать «'+(it[1]||'без названия')+'»',openEditor,'edit-action');
+   a.append(pen);
   }
   a.append(pinButton(it));
   const archive=btn('📦','В архив «'+(it[1]||'без названия')+'»',e=>{e.stopPropagation();quickArchive(g,it)},'quick-action');
@@ -515,10 +532,10 @@ function attachDrag(handle,item,selector,items,model){
  if(item.matches('.row')){
   const key=handle.dataset.focusKey;
   const sourceItems=items;
-  let timer=0,active=false,done=false,placeholder=null,lastY=0,scrollTimer=0,canStart=false;
+  let timer=0,active=false,done=false,placeholder=null,lastX=0,lastY=0,scrollTimer=0,canStart=false,pointerId=null;
   const rows=list=>[...list.children].filter(x=>x.matches('.row')&&x!==item);
-  const lists=()=>[...document.querySelectorAll('.drop-zone')].filter(list=>!list.hidden);
-  const listAt=y=>lists().find(list=>{const r=list.getBoundingClientRect();return y>=r.top&&y<=r.bottom});
+  const lists=()=>[...document.querySelectorAll('.drop-zone')].filter(list=>!list.hidden&&!list.closest('.archive-group'));
+  const listAt=(x,y)=>lists().find(list=>{const r=list.getBoundingClientRect();return x>=r.left&&x<=r.right&&y>=r.top&&y<=r.bottom});
   const finish=cancel=>{
    if(done)return;
    done=true;clearTimeout(timer);clearInterval(scrollTimer);
@@ -534,28 +551,37 @@ function attachDrag(handle,item,selector,items,model){
    }
    if(placeholder)placeholder.remove();
    item.style.display='';
-   item.onlostpointercapture=null;
+   handle.onlostpointercapture=null;
    item.classList.remove('dragging');
+   activeDragCancel=null;
    if(!active)return;
    if(cancel||saving){render();return}
    const targetId=targetList&&targetList.dataset.groupId;
-   if((targetId==='pinned')!==(sourceItems===data.pinned)){render();return}
-   const targetItems=targetId==='pinned'?data.pinned:data.groups.find(g=>g.id===targetId)?.items;
+   const isPinned=targetList?.dataset.dropKind==='pinned';
+   if(isPinned!==(sourceItems===data.pinned)){render();return}
+   const targetItems=isPinned?data.pinned:data.groups.find(g=>g.id===targetId)?.items;
    if(!targetItems){render();return}
    const from=sourceItems.indexOf(model);
    if(from>-1){
-    sourceItems.splice(from,1);
     const index=Math.max(0,Math.min(targetIndex,targetItems.length));
-    targetItems.splice(index,0,model);
-    setDirty();
+    if(sourceItems!==targetItems||index!==from){
+     sourceItems.splice(from,1);
+     targetItems.splice(index,0,model);
+     setDirty();
+    }
    }
    restoreFocusKey=key;render();
   };
   const escape=e=>{if(e.key==='Escape'){e.preventDefault();finish(true)}};
   const cancelDrag=()=>finish(true);
-  const scrollStep=()=>{if(!active)return;scrollBy(0,lastY<110?-10:lastY>innerHeight-110?10:0)};
+  const scrollStep=()=>{
+   if(!active)return;
+   const delta=lastY<110?-10:lastY>innerHeight-110?10:0;
+   if(delta){scrollBy({top:delta,behavior:'auto'});requestAnimationFrame(()=>move({clientX:lastX,clientY:lastY,pointerId}))}
+  };
   const move=e=>{
-   lastY=e.clientY;
+   if(pointerId!==null&&e.pointerId!==pointerId)return;
+   lastX=e.clientX;lastY=e.clientY;
    if(!active){
     const dx=e.clientX-item._dragX,dy=e.clientY-item._dragY;
     if(e.pointerType==='touch'&&!canStart){
@@ -569,7 +595,7 @@ function attachDrag(handle,item,selector,items,model){
     begin();
    }
    if(saving)return;
-   const list=listAt(e.clientY);
+   const list=listAt(e.clientX,e.clientY);
    if(!list)return;
    let ref=null;
    for(const row of rows(list)){const r=row.getBoundingClientRect();if(e.clientY<r.top+r.height/2){ref=row;break}}
@@ -585,9 +611,14 @@ function attachDrag(handle,item,selector,items,model){
    item.style.display='none';item.classList.add('dragging');
    item.parentElement.insertBefore(placeholder,item.nextSibling);
    document.addEventListener('keydown',escape);
+   activeDragCancel=()=>finish(true);
    scrollTimer=setInterval(scrollStep,50);
   };
-  const pointerUp=()=>finish(false);
+  const pointerUp=e=>{
+   if(pointerId!==null&&e.pointerId!==pointerId)return;
+   if(active&&!listAt(e.clientX,e.clientY))return finish(true);
+   finish(false);
+  };
   handle.onkeydown=e=>{
    if(saving||!['ArrowUp','ArrowDown','Home','End'].includes(e.key))return;
    e.preventDefault();
@@ -603,14 +634,16 @@ function attachDrag(handle,item,selector,items,model){
    if(saving||e.button!==0)return;
    const control=e.target.closest('button,input,select,a,.panel');
    if(control&&!control.classList.contains('handle'))return;
-   item._dragX=e.clientX;item._dragY=e.clientY;lastY=e.clientY;done=false;
+   item._dragX=e.clientX;item._dragY=e.clientY;lastX=e.clientX;lastY=e.clientY;pointerId=e.pointerId;done=false;
    canStart=e.pointerType!=='touch';
    timer=e.pointerType==='touch'?setTimeout(()=>{canStart=true},180):0;
    document.addEventListener('pointermove',move);
    document.addEventListener('pointerup',pointerUp);
    document.addEventListener('pointercancel',cancelDrag);
    document.addEventListener('keydown',escape);
-   item.onlostpointercapture=cancelDrag;
+   activeDragCancel=()=>finish(true);
+   handle.onlostpointercapture=()=>{if(active)cancelDrag()};
+   try{handle.setPointerCapture(pointerId)}catch{}
   };
   return;
  }
@@ -629,37 +662,59 @@ function attachDrag(handle,item,selector,items,model){
  handle.onpointerdown=e=>{
   if(saving||e.button!==0)return;
   const box=item.parentElement,from=[...box.children].filter(x=>x.matches(selector)).indexOf(item);
-  let active=false,done=false,placeholder=null,lastY=e.clientY,scrollTimer=0;
+  let active=false,done=false,placeholder=null,lastX=e.clientX,lastY=e.clientY,scrollTimer=0,pointerId=e.pointerId;
   const els=()=>[...box.children].filter(x=>x.matches(selector));
   const finish=cancel=>{
    if(done)return;done=true;clearInterval(scrollTimer);
    document.removeEventListener('pointermove',move);document.removeEventListener('pointerup',up);
    document.removeEventListener('pointercancel',cancelDrag);document.removeEventListener('keydown',escape);
+   let to=-1;
+   if(placeholder){to=0;for(const child of box.children){if(child===placeholder)break;if(child.matches(selector)&&child!==item)to++}}
    if(placeholder)placeholder.remove();item.style.display='';item.classList.remove('dragging');
-   if(!active||cancel||saving){render();return}
-   const to=els().indexOf(item);
-   if(to>-1&&to!==from){const [m]=items.splice(from,1);items.splice(to,0,m);setDirty()}
+   activeDragCancel=null;
+   if(!active){return}
+   if(cancel||saving){render();return}
+   if(to>-1&&to!==from){const [m]=items.splice(from,1);items.splice(Math.min(to,items.length),0,m);setDirty()}
    restoreFocusKey=key;render();
   };
   const escape=ev=>{if(ev.key==='Escape'){ev.preventDefault();finish(true)}};
-  const cancelDrag=()=>finish(true),up=()=>finish(false);
+  const cancelDrag=()=>finish(true),up=ev=>{
+   if(ev.pointerId!==pointerId)return;
+   const target=els().find(r=>{const rc=r.getBoundingClientRect();return ev.clientX>=rc.left&&ev.clientX<=rc.right&&ev.clientY>=rc.top&&ev.clientY<=rc.bottom});
+   finish(active&&!target);
+  };
   const move=ev=>{
+   if(ev.pointerId!==pointerId)return;
+   lastX=ev.clientX;
    lastY=ev.clientY;
    if(!active){if(Math.hypot(ev.clientX-e.clientX,ev.clientY-e.clientY)<6)return;
-    active=true;placeholder=el('section','group drag-placeholder');placeholder.style.height=item.getBoundingClientRect().height+'px';
+    active=true;placeholder=el('section','drag-placeholder');placeholder.style.height=item.getBoundingClientRect().height+'px';
     item.style.display='none';item.classList.add('dragging');item.parentElement.insertBefore(placeholder,item.nextSibling);
-    document.addEventListener('keydown',escape);scrollTimer=setInterval(()=>{if(lastY<110)scrollBy(0,-10);else if(lastY>innerHeight-110)scrollBy(0,10)},50);
+    document.addEventListener('keydown',escape);activeDragCancel=()=>finish(true);
+    scrollTimer=setInterval(()=>{const d=lastY<110?-10:lastY>innerHeight-110?10:0;if(d){scrollBy({top:d,behavior:'auto'});move({pointerId,clientX:lastX,clientY:lastY})}},50);
    }
+   const target=els().find(r=>{const rc=r.getBoundingClientRect();return ev.clientX>=rc.left&&ev.clientX<=rc.right&&ev.clientY>=rc.top&&ev.clientY<=rc.bottom});
+   if(!target)return;
    let ref=null;for(const r of els()){const rc=r.getBoundingClientRect();if(ev.clientY<rc.top+rc.height/2){ref=r;break}}
    if(ref)box.insertBefore(placeholder,ref);else box.append(placeholder);
   };
   document.addEventListener('pointermove',move);document.addEventListener('pointerup',up);
-  document.addEventListener('pointercancel',cancelDrag);e.preventDefault();
+  document.addEventListener('pointercancel',cancelDrag);document.addEventListener('keydown',escape);
+  activeDragCancel=()=>finish(true);
+  handle.onlostpointercapture=()=>{if(active)cancelDrag()};
+  try{handle.setPointerCapture(pointerId)}catch{}
+ };
+ const header=item.querySelector('h2');
+ if(header)header.onpointerdown=e=>{
+  if(e.target===handle)return;
+  if(e.target.closest('.mini,select,input'))return;
+  handle.onpointerdown(e);
  };
 }
 
 function cancelEditing(){
  if(!editing||saving)return;
+ if(activeDragCancel){activeDragCancel();return}
  if(dirty&&!confirm('Выйти без сохранения? Изменения будут потеряны.'))return;
  data=JSON.parse(pristine);dirty=false;open=null;editing=false;
  saveCollapsedGroups();
@@ -678,6 +733,7 @@ $('#cancel').onclick=cancelEditing;
 
 $('#save').onclick=async()=>{
  if(!data||!editing||!dirty||saving)return;
+ if(activeDragCancel)activeDragCancel();
  const restoreSaveFocus=document.activeElement===$('#save');
  let reloadButton=null;
  saving=true;
