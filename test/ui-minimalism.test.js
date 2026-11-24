@@ -64,9 +64,9 @@ test('edit rows expose direct actions and stable drag cancellation', () => {
   assert.match(page, /function quickDelete\(g,it\)/);
   assert.match(page, /'quick-action'/);
   assert.match(page, /if\(saving\)return/);
-  assert.match(page, /document\.addEventListener\('pointercancel',cancelDrag\)/);
-  assert.match(page, /document\.addEventListener\('keydown',escape\)/);
-  assert.match(page, /placeholder=el\('div','row drag-placeholder'\)/);
+  assert.match(page, /document\.addEventListener\('pointercancel',onPointerCancel\)/);
+  assert.match(page, /document\.addEventListener\('keydown',onKey\)/);
+  assert.match(page, /s\.ph=el\(isRow\?'div':'section',\(isRow\?'row ':''\)\+'drag-placeholder'\)/);
   assert.match(page, /drag-ghost/);
   assert.match(page, /a\.onpointerdown=e=>/);
   assert.match(page, /h\.onpointerdown=e=>/);
@@ -84,17 +84,26 @@ test('view hides empty categories while edit mode keeps drop targets', () => {
 
 test('pinning anchors the source row and restores its focused action', () => {
   assert.match(page, /renderAnchor=\{key:itemKey\(it\),scope:'groups',offset:current\.getBoundingClientRect\(\)\.top\}/);
+  assert.match(page, /renderAnchor=\{key:itemKey\(neighbor\.it\),scope:'focus',offset:row\.getBoundingClientRect\(\)\.top\}/);
+  assert.match(page, /restoreFocusKey='pin:focus:'\+itemKey\(neighbor\.it\)/);
   assert.match(page, /focus\(\{preventScroll:true\}\)/);
   assert.match(page, /overflow-anchor:none/);
-  assert.match(page, /if\(renderAnchor\)return/);
-  assert.match(page, /behavior:'auto'/);
-  assert.doesNotMatch(page, /render\(\)\{\n if\(activeDragCancel\)activeDragCancel\(\);\n rememberViewport\(\);/);
+  assert.match(page, /behavior:'instant'/);
+  assert.doesNotMatch(page, /behavior:'auto'/);
+  assert.doesNotMatch(page, /function rememberViewport/);
 });
 
 test('drag sessions reject invalid targets and preserve exact list kinds', () => {
-  assert.match(page, /const listAt=\(x,y\)=>\{const hit=document\.elementFromPoint/);
-  assert.match(page, /targetList\?\.dataset\.dropKind==='pinned'/);
-  assert.match(page, /if\(active\)\{if\(!listAt\(e\.clientX,e\.clientY\)\)return finish\(true\);move\(e\)\}/);
-  assert.match(page, /if\(delta\)\{scrollBy\(\{top:delta,behavior:'auto'\}\);requestAnimationFrame\(\(\)=>move/);
-  assert.match(page, /const header=item\.querySelector\('h2'\)/);
+  assert.match(page, /const hitTarget=\(x,y\)=>\{\s*const hit=document\.elementFromPoint/);
+  assert.match(page, /l\.dataset\.dropKind===dropKind/);
+  assert.match(page, /if\(!s\.active\)\{cleanup\(\);return\}/);
+  assert.match(page, /const drop=t\?resolveDrop\(\):null/);
+  assert.match(page, /scrollBy\(\{top:delta,behavior:'instant'\}\)/);
+  assert.match(page, /innerHeight-\(bar&&!bar\.hidden\?bar\.offsetHeight:0\)/);
+  assert.match(page, /s\.raf=requestAnimationFrame\(autoscroll\)/);
+  assert.match(page, /cancelAnimationFrame\(s\.raf\)/);
+  assert.match(page, /root\.addEventListener\('lostpointercapture',onLost\)/);
+  assert.match(page, /document\.addEventListener\('touchmove',blockTouch,\{passive:false\}\)/);
+  assert.match(page, /ReorderOperations\.applyMove/);
+  assert.match(page, /src="reorder-operations\.js"/);
 });
