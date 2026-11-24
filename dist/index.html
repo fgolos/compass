@@ -144,7 +144,8 @@ function rememberViewport(){
 }
 function restoreViewport(){
  if(renderAnchor){
-  const row=[...document.querySelectorAll('.row[data-chat-url]')].find(e=>e.dataset.chatUrl===renderAnchor.key);
+  const scope=renderAnchor.scope||'all';
+  const row=[...document.querySelectorAll((scope==='groups'?'#groups ':'')+'.row[data-chat-url]')].find(e=>e.dataset.chatUrl===renderAnchor.key);
   if(row)scrollBy(0,row.getBoundingClientRect().top-renderAnchor.offset);
  }
  if(restoreFocusKey){
@@ -395,6 +396,9 @@ function rowEl(it,g,focused=false){
  const a=el(editing?'div':(url?'a':'div'),'row'+(!editing&&!url?' disabled':''));
  if(editing){
   a.classList.add('editable');
+  a.tabIndex=0;
+  a.setAttribute('role','button');
+  a.setAttribute('aria-label','Редактировать «'+(it[1]||'без названия')+'»');
   a.dataset.chatUrl=it[3]||'new-chat';
   if(!focused&&open&&open.ref===it)a.classList.add('sel');
   const hd=el('button','handle','≡');hd.type='button';hd.setAttribute('aria-label','Перетащить «'+it[1]+'»');hd.title='Стрелки ↑↓ также меняют порядок';
@@ -407,7 +411,9 @@ function rowEl(it,g,focused=false){
  a.append(em,el('span','name',it[1]||'(без названия)'));
  if(editing){
   if(!focused){
-   a.onclick=e=>{if(a._dragMoved){a._dragMoved=false;return}if(e.target.closest('.handle,.pin-btn,.quick-action'))return;open=(open&&open.ref===it)?null:{kind:'item',ref:it};render()};
+   const openEditor=()=>{open=(open&&open.ref===it)?null:{kind:'item',ref:it};render()};
+   a.onclick=e=>{if(a._dragMoved){a._dragMoved=false;return}if(e.target.closest('.handle,.pin-btn,.quick-action'))return;openEditor()};
+   a.onkeydown=e=>{if((e.key==='Enter'||e.key===' ')&&!e.target.closest('button,input,select')){e.preventDefault();openEditor()}};
    const pen=el('span','chev','✎');pen.setAttribute('aria-hidden','true');a.append(pen);
   }
   a.append(pinButton(it));
@@ -438,8 +444,8 @@ function pinButton(it){
 
 function togglePin(it){
  if(saving)return;
- const current=[...document.querySelectorAll('.row[data-chat-url]')].find(row=>row.dataset.chatUrl===it[3]);
- if(current)renderAnchor={key:current.dataset.chatUrl,offset:current.getBoundingClientRect().top};
+ const current=[...document.querySelectorAll('#groups .row[data-chat-url]')].find(row=>row.dataset.chatUrl===it[3]);
+ if(current)renderAnchor={key:current.dataset.chatUrl,scope:'groups',offset:current.getBoundingClientRect().top};
  restoreFocusKey='pin:'+((it[3]||it[1]||'new').replace(/[^a-z0-9]+/gi,'-'));
  const i=data.pinned.indexOf(it[3]);
  if(i<0)data.pinned.push(it[3]);
@@ -533,6 +539,7 @@ function attachDrag(handle,item,selector,items,model){
    if(!active)return;
    if(cancel||saving){render();return}
    const targetId=targetList&&targetList.dataset.groupId;
+   if((targetId==='pinned')!==(sourceItems===data.pinned)){render();return}
    const targetItems=targetId==='pinned'?data.pinned:data.groups.find(g=>g.id===targetId)?.items;
    if(!targetItems){render();return}
    const from=sourceItems.indexOf(model);
