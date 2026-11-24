@@ -18,6 +18,10 @@ button{font:inherit;cursor:pointer;touch-action:manipulation;-webkit-tap-highlig
 body.editing .edit-btn{background:var(--active);color:var(--onactive);border-color:var(--active)}
 .group{margin:8px 0 12px;scroll-margin-top:62px}
 .group h2{display:flex;align-items:center;gap:6px;font-size:11px;font-weight:650;letter-spacing:.8px;text-transform:uppercase;color:var(--muted);margin:0 0 5px 2px}
+.group-toggle{display:flex;align-items:center;gap:6px;flex:1;min-width:0;min-height:44px;padding:0 6px 0 2px;border:0;background:transparent;color:inherit;text-align:left;font:inherit;letter-spacing:inherit;text-transform:inherit}
+.group-toggle:disabled{cursor:default}
+.collapse-indicator{flex:none;font-size:15px;opacity:.65;transition:transform .15s}
+.group-toggle[aria-expanded="false"] .collapse-indicator{transform:rotate(-90deg)}
 .pin-btn[aria-pressed="true"]{color:var(--active);background:var(--lime)}
 .count{font-weight:400;margin-left:2px;opacity:.8}
 .spacer{flex:1}
@@ -36,7 +40,7 @@ body.editing .edit-btn{background:var(--active);color:var(--onactive);border-col
 .chev{color:var(--muted);font-size:13px;opacity:.6;flex:none}
 .arrow{width:14px;height:14px;opacity:.4;flex:none}
 .disabled{opacity:.55}
-.row:focus-visible,.tab:focus-visible,.project:focus-visible,.edit-btn:focus-visible,.btn:focus-visible,.mini:focus-visible,.handle:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #829341;outline-offset:-3px}
+.row:focus-visible,.tab:focus-visible,.project:focus-visible,.edit-btn:focus-visible,.btn:focus-visible,.mini:focus-visible,.handle:focus-visible,.group-toggle:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #829341;outline-offset:-3px}
 a,button{touch-action:manipulation}
 input,select{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 12px;min-height:44px;width:100%;font-size:16px;min-width:0}
 input::placeholder{color:var(--muted);opacity:.7}
@@ -72,10 +76,10 @@ html{scroll-behavior:smooth}
 </main>
 <div class="savebar" hidden id="savebar"><div class="savebar-inner"><button type="button" class="btn-save" id="save">Сохранить</button><span id="status" role="status"></span></div></div>
 <div id="toast" role="status"></div>
-<script>
+<script src="collapse-state.js"></script><script>
 'use strict';
 const arrowSvg='<svg class="arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M6 18 18 6M6 6h12v12"/></svg>';
-let data=null,sha=null,pristine='',editing=false,dirty=false,open=null;
+let data=null,sha=null,pristine='',editing=false,dirty=false,open=null,collapsedGroups=new Set();
 const $=s=>document.querySelector(s);
 const el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e};
 const setDirty=()=>{dirty=true};
@@ -168,7 +172,15 @@ function renderTabs(){
  }
  for(const g of data.groups){
   const b=el('button','tab',g.name||'(группа)');b.type='button';
-  b.onclick=()=>{b.classList.add('hit');setTimeout(()=>b.classList.remove('hit'),350);const s=document.getElementById(g.id);if(s)s.scrollIntoView({block:'start'})};
+  const tabIndex=box.children.length;
+  b.onclick=()=>{
+   b.classList.add('hit');setTimeout(()=>b.classList.remove('hit'),350);
+   if(!editing&&collapsedGroups.delete(g.id)){
+    saveCollapsedGroups();render();
+    document.querySelectorAll('#tabs .tab')[tabIndex]?.focus();
+   }
+   const s=document.getElementById(g.id);if(s)s.scrollIntoView({block:'start'});
+  };
   box.append(b);
  }
 }
@@ -206,7 +218,24 @@ function renderGroups(){
    attachDrag(hd,section,'.group',data.groups);
    h.append(hd);
   }
-  h.append(el('span',null,g.icon+' '+(g.name||'(группа)')),el('span','count',String(g.items.length)));
+  const collapsed=!editing&&collapsedGroups.has(g.id);
+  const toggle=el('button','group-toggle');
+  toggle.type='button';
+  const listId='compass-group-items-'+gi;
+  while(data.groups.some(group=>group.id===listId))listId+='-list';
+  toggle.setAttribute('aria-expanded',String(!collapsed));
+  toggle.setAttribute('aria-controls',listId);
+  toggle.disabled=editing;
+  toggle.append(el('span',null,g.icon+' '+(g.name||'(группа)')),el('span','count',String(g.items.length)));
+  const indicator=el('span','collapse-indicator','⌄');indicator.setAttribute('aria-hidden','true');
+  toggle.append(indicator);
+  toggle.onclick=()=>{
+   if(editing)return;
+   if(collapsedGroups.has(g.id))collapsedGroups.delete(g.id);else collapsedGroups.add(g.id);
+   saveCollapsedGroups();render();
+   document.querySelectorAll('#groups .group-toggle')[gi]?.focus();
+  };
+  h.append(toggle);
   if(editing){
    h.append(el('span','spacer'));
    const eb=el('button','mini','✎');eb.type='button';eb.setAttribute('aria-label','Настроить группу '+g.name);
@@ -220,7 +249,9 @@ function renderGroups(){
    list.append(rowEl(it,g));
    if(editing&&open&&open.ref===it)list.append(rowEditor(it,g));
   }
-  if(g.items.length)section.append(list);
+  list.id=listId;
+  list.hidden=!g.items.length||collapsed;
+  section.append(list);
   if(editing){
    const add=el('button','add-line','＋ Чат');add.type='button';add.setAttribute('aria-label','Добавить чат в группу '+g.name);
    add.onclick=()=>{const it=['💬','','',''];g.items.push(it);open={kind:'item',ref:it};setDirty();render()};
@@ -233,6 +264,10 @@ function renderGroups(){
   addG.onclick=()=>{const g={id:newGroupId('group'),name:'',icon:'📁',items:[],isNew:true};data.groups.push(g);open={kind:'group',ref:g};setDirty();render()};
   root.append(addG);
  }
+}
+
+function saveCollapsedGroups(){
+ GroupCollapseState.save(data.groups.map(g=>g.id),collapsedGroups);
 }
 
 function rowEl(it,g,focused=false){
@@ -356,6 +391,7 @@ $('#editToggle').onclick=()=>{
  if(editing){
   if(dirty&&!confirm('Выйти без сохранения? Изменения будут потеряны.'))return;
   data=JSON.parse(pristine);dirty=false;open=null;editing=false;
+  saveCollapsedGroups();
  }else{editing=true;setStatus('')}
  render();
 };
@@ -376,6 +412,7 @@ $('#save').onclick=async()=>{
   data={projects:payload.projects,groups:payload.groups,pinned:payload.pinned};
   pristine=JSON.stringify(data);
   dirty=false;open=null;editing=false;
+  saveCollapsedGroups();
   render();
   toast('Сохранено ✓ Изменения уже на сайте');
  }catch(e){
@@ -395,6 +432,8 @@ fetch('api/load',{cache:'no-store'})
   sha=b.sha;
   data={projects:b.data.projects.map(p=>[...p]),groups:b.data.groups.map(g=>({id:g.id,name:g.name,icon:g.icon,items:g.items.map(it=>[...it])})),pinned:b.data.pinned?[...b.data.pinned]:[]};
   pristine=JSON.stringify(data);
+  collapsedGroups=GroupCollapseState.load(data.groups.map(g=>g.id));
+  saveCollapsedGroups();
   render();
  })
  .catch(e=>{$('#groups').textContent=(e.message?e.message+' ':'')+'Не удалось загрузить список. Обнови страницу.'});
