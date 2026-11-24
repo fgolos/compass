@@ -36,7 +36,6 @@ body.editing .edit-btn{background:var(--active);color:var(--onactive);border-col
 .chev{color:var(--muted);font-size:13px;opacity:.6;flex:none}
 .arrow{width:14px;height:14px;opacity:.4;flex:none}
 .disabled{opacity:.55}
-body:not(.editing) #daily .row:first-child{background:var(--lime)}
 .row:focus-visible,.tab:focus-visible,.project:focus-visible,.edit-btn:focus-visible,.btn:focus-visible,.mini:focus-visible,.handle:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #829341;outline-offset:-3px}
 a,button{touch-action:manipulation}
 input,select{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 12px;min-height:44px;width:100%;font-size:16px;min-width:0}
@@ -162,6 +161,11 @@ function renderProjects(){
 
 function renderTabs(){
  const box=$('#tabs');box.textContent='';
+ if(data.pinned.length){
+  const b=el('button','tab','✦ В фокусе');b.type='button';
+  b.onclick=()=>{b.classList.add('hit');setTimeout(()=>b.classList.remove('hit'),350);const s=document.getElementById('focus-section');if(s)s.scrollIntoView({block:'start'})};
+  box.append(b);
+ }
  for(const g of data.groups){
   const b=el('button','tab',g.name||'(группа)');b.type='button';
   b.onclick=()=>{b.classList.add('hit');setTimeout(()=>b.classList.remove('hit'),350);const s=document.getElementById(g.id);if(s)s.scrollIntoView({block:'start'})};
@@ -180,7 +184,7 @@ function findChat(url){
 function renderFocus(){
  const root=$('#focus');root.textContent='';
  if(!data.pinned.length)return;
- const section=el('section','group focus-group');
+ const section=el('section','group focus-group');section.id='focus-section';
  const h=el('h2');
  h.append(el('span',null,'✦ В фокусе'),el('span','count',String(data.pinned.length)));
  section.append(h);
