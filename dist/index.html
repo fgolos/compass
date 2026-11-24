@@ -628,43 +628,33 @@ function attachDrag(handle,item,selector,items,model){
  };
  handle.onpointerdown=e=>{
   if(saving||e.button!==0)return;
-  e.preventDefault();
-  const box=item.parentElement;
-  for(const x of box.querySelectorAll('.panel'))x.remove();
-  open=null;
+  const box=item.parentElement,from=[...box.children].filter(x=>x.matches(selector)).indexOf(item);
+  let active=false,done=false,placeholder=null,lastY=e.clientY,scrollTimer=0;
   const els=()=>[...box.children].filter(x=>x.matches(selector));
-  const from=els().indexOf(item);
-  let done=false;
-  item.classList.add('dragging');
-  try{handle.setPointerCapture(e.pointerId)}catch{}
-  const mv=ev=>{
-   if(saving)return;
-   if(done)return;
-   const y=ev.clientY;
-   if(y<110)scrollBy(0,-10);else if(y>innerHeight-110)scrollBy(0,10);
-   let ref=null;
-   for(const r of els()){if(r===item)continue;const rc=r.getBoundingClientRect();if(y<rc.top+rc.height/2){ref=r;break}}
-   if(!ref){const arr=els(),last=arr[arr.length-1];if(last===item)return;ref=last.nextElementSibling}
-   if(ref&&ref!==item&&ref!==item.nextElementSibling)box.insertBefore(item,ref);
-  };
-  const up=()=>{
-   if(done)return;
-   done=true;
-   document.removeEventListener('pointermove',mv);
-   document.removeEventListener('pointerup',up);
-   document.removeEventListener('pointercancel',up);
-   handle.onpointermove=handle.onpointerup=handle.onpointercancel=null;
-   handle.onlostpointercapture=null;
-   item.classList.remove('dragging');
-   if(saving){render();return}
+  const finish=cancel=>{
+   if(done)return;done=true;clearInterval(scrollTimer);
+   document.removeEventListener('pointermove',move);document.removeEventListener('pointerup',up);
+   document.removeEventListener('pointercancel',cancelDrag);document.removeEventListener('keydown',escape);
+   if(placeholder)placeholder.remove();item.style.display='';item.classList.remove('dragging');
+   if(!active||cancel||saving){render();return}
    const to=els().indexOf(item);
    if(to>-1&&to!==from){const [m]=items.splice(from,1);items.splice(to,0,m);setDirty()}
    restoreFocusKey=key;render();
   };
-  document.addEventListener('pointermove',mv);
-  document.addEventListener('pointerup',up);
-  document.addEventListener('pointercancel',up);
-  handle.onpointercancel=up;handle.onlostpointercapture=up;
+  const escape=ev=>{if(ev.key==='Escape'){ev.preventDefault();finish(true)}};
+  const cancelDrag=()=>finish(true),up=()=>finish(false);
+  const move=ev=>{
+   lastY=ev.clientY;
+   if(!active){if(Math.hypot(ev.clientX-e.clientX,ev.clientY-e.clientY)<6)return;
+    active=true;placeholder=el('section','group drag-placeholder');placeholder.style.height=item.getBoundingClientRect().height+'px';
+    item.style.display='none';item.classList.add('dragging');item.parentElement.insertBefore(placeholder,item.nextSibling);
+    document.addEventListener('keydown',escape);scrollTimer=setInterval(()=>{if(lastY<110)scrollBy(0,-10);else if(lastY>innerHeight-110)scrollBy(0,10)},50);
+   }
+   let ref=null;for(const r of els()){const rc=r.getBoundingClientRect();if(ev.clientY<rc.top+rc.height/2){ref=r;break}}
+   if(ref)box.insertBefore(placeholder,ref);else box.append(placeholder);
+  };
+  document.addEventListener('pointermove',move);document.addEventListener('pointerup',up);
+  document.addEventListener('pointercancel',cancelDrag);e.preventDefault();
  };
 }
 
