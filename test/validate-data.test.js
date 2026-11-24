@@ -52,9 +52,9 @@ test('pinned rejects malformed or non-HTTPS URLs and non-string values', () => {
 
 test('archive accepts removed source groups and preserves its canonical record', () => {
   const entry = {
-    item: ['💬', 'Archived chat', 'Details', 'https://chatgpt.com/c/archived'],
+    item: ['💬', ' Archived chat ', 'Details', 'https://chatgpt.com/c/archived'],
     groupId: 'removed-group',
-    groupName: 'Old name',
+    groupName: ' Old name ',
     position: 4,
     archivedAt: '2026-11-24T12:30:11.560Z',
   };

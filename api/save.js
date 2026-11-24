@@ -20,7 +20,7 @@ module.exports = async (req, res) => {
     }
     const canonical = validateData(data);
     const current = await fetchFile();
-    if (current.sha === sha && Array.isArray(current.data.archive) && data.archive === undefined) {
+    if (current.sha === sha && current.data.archive !== undefined && data.archive === undefined) {
       throw httpError(409, 'Эта версия содержит архив. Обновите Компас перед сохранением, чтобы не потерять его.');
     }
     const content = JSON.stringify(canonical, null, 2) + '\n';
