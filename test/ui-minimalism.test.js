@@ -1,0 +1,32 @@
+'use strict';
+
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const test = require('node:test');
+
+const page = fs.readFileSync(require.resolve('../dist/index.html'), 'utf8');
+
+test('minimal launcher has no project or category navigator UI', () => {
+  for (const obsolete of [
+    'id="projects"', 'id="projEd"', 'id="tabs"', 'class="toolbar"',
+    'function renderProjects', 'function renderTabs', 'shortcuts://',
+  ]) {
+    assert.equal(page.includes(obsolete), false, `obsolete UI remains: ${obsolete}`);
+  }
+  assert.match(page, /projects:data\.projects\.map/);
+  assert.match(page, /projects:b\.data\.projects\.map/);
+});
+
+test('pinned section keeps an accessible name without a visible heading', () => {
+  assert.match(page, /section\.setAttribute\('aria-labelledby','focus-label'\)/);
+  assert.match(page, /el\('h2','sr-only','В фокусе'\)/);
+  assert.match(page, /\.focus-group\{margin:4px 0 16px\}/);
+});
+
+test('edit control is a fixed, safe-area-aware 44px control', () => {
+  assert.match(page, /\.edit-btn\{position:fixed;/);
+  assert.match(page, /right:max\(14px,env\(safe-area-inset-right\)\)/);
+  assert.match(page, /bottom:calc\(14px \+ env\(safe-area-inset-bottom\)\)/);
+  assert.match(page, /width:44px;height:44px/);
+  assert.match(page, /editToggle.*aria-label="Редактировать список"/);
+});
