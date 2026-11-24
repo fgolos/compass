@@ -2,9 +2,12 @@
 
 const assert = require('node:assert/strict');
 const test = require('node:test');
-const { listId, load, save } = require('../dist/collapse-state.js');
+const {
+  listId, load, save, archiveListId, loadArchive, saveArchive,
+} = require('../dist/collapse-state.js');
 
 const storageKey = 'compass.collapsed-groups.v1';
+const archiveStorageKey = 'compass.archive-collapsed.v1';
 
 function withLocalStorage(storage, callback) {
   const descriptor = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
@@ -78,4 +81,47 @@ test('unavailable storage does not prevent state fallback or saving', () => {
     assert.deepEqual([...collapsed], ['daily']);
     assert.doesNotThrow(() => save(['daily'], collapsed));
   });
+});
+
+test('archive collapse state defaults to collapsed and uses an independent key', () => {
+  let value = null;
+  withLocalStorage({
+    getItem: (key) => {
+      assert.equal(key, archiveStorageKey);
+      return value;
+    },
+    setItem: (key, next) => {
+      assert.equal(key, archiveStorageKey);
+      value = next;
+    },
+  }, () => {
+    assert.equal(loadArchive(), true);
+    saveArchive(false);
+    assert.equal(value, 'false');
+    assert.equal(loadArchive(), false);
+    saveArchive(true);
+    assert.equal(value, 'true');
+  });
+});
+
+test('archive collapse state falls back safely for corrupt or unavailable storage', () => {
+  withLocalStorage({
+    getItem: () => 'corrupt',
+    setItem: () => { throw new Error('blocked'); },
+  }, () => {
+    assert.equal(loadArchive(), true);
+    assert.doesNotThrow(() => saveArchive(false));
+  });
+  withLocalStorage({
+    getItem: () => { throw new Error('blocked'); },
+    setItem: () => { throw new Error('blocked'); },
+  }, () => {
+    assert.equal(loadArchive(), true);
+    assert.doesNotThrow(() => saveArchive(false));
+  });
+});
+
+test('archive list DOM ID cannot collide with a category ID', () => {
+  assert.equal(archiveListId(['daily']), 'compass-archive-items');
+  assert.equal(archiveListId(['compass-archive-items', 'compass-archive-items-list']), 'compass-archive-items-list-list');
 });

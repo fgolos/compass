@@ -110,4 +110,25 @@ test('local API preserves pinned URL lifecycle and rejects stale saves', async (
   assert.equal(response.status, 200, 'unpinning all chats saves');
   loaded = await (await fetch(`${base}/api/load`)).json();
   assert.deepEqual(loaded.data.pinned, []);
+
+  const archiveSourceGroup = loaded.data.groups[1];
+  const [archivedItem] = archiveSourceGroup.items.splice(0, 1);
+  loaded.data.archive.unshift({
+    item: archivedItem,
+    groupId: archiveSourceGroup.id,
+    groupName: archiveSourceGroup.name,
+    position: 0,
+    archivedAt: '2026-11-24T12:30:11.560Z',
+  });
+  response = await save(loaded.data, loaded.sha);
+  assert.equal(response.status, 200, 'archive records save through the API');
+  loaded = await (await fetch(`${base}/api/load`)).json();
+  assert.equal(loaded.data.archive[0].item[1], archivedItem[1], 'archive survives load after save');
+
+  const legacyClientData = { ...loaded.data };
+  delete legacyClientData.archive;
+  response = await save(legacyClientData, loaded.sha);
+  assert.equal(response.status, 409, 'an older client cannot erase an existing archive');
+  loaded = await (await fetch(`${base}/api/load`)).json();
+  assert.equal(loaded.data.archive.length, 1, 'rejected legacy save leaves archive intact');
 });

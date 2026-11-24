@@ -25,6 +25,14 @@ body.editing .edit-btn{background:var(--active);color:var(--onactive);border-col
 .collapse-indicator{display:block;width:17px;height:17px;flex:none;color:var(--ink);transition:transform .15s}
 .group-toggle[aria-expanded="true"] .collapse-indicator{transform:rotate(90deg)}
 .group-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.archive-group{margin-top:12px}
+.archive-group .group-toggle{font-size:15px;letter-spacing:0;text-transform:none}
+.archive-group .list{margin-top:3px}
+.archive-row{min-height:54px}
+.archive-row-content{display:flex;flex:1;min-width:0;flex-direction:column;gap:1px}
+.archive-source{font-size:11px;font-weight:400;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.archive-row-button{width:100%;border:0;background:transparent;text-align:left;color:inherit;font:inherit}
+.archive-actions{flex-wrap:wrap}
 .pin-btn[aria-pressed="true"]{color:var(--active);background:var(--lime)}
 .count{flex:none;font-weight:400;margin-left:auto;opacity:.85}
 .spacer{flex:1}
@@ -65,7 +73,7 @@ select{flex:1;appearance:none;-webkit-appearance:none}
 #status.err{color:var(--danger)}
 #toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(20px + env(safe-area-inset-bottom));z-index:4;background:var(--active);color:var(--onactive);border-radius:99px;padding:11px 18px;font-size:13px;pointer-events:none;opacity:0;transition:opacity .25s}
 #toast.show{opacity:1}
-@media(min-width:650px){.list{border-radius:16px}.group-toggle,.group h2>.handle,.group h2>.mini{min-height:30px}}
+@media(min-width:650px){.list{border-radius:16px}.group-toggle,.group h2>.handle,.group h2>.mini{min-height:30px}.archive-group .group-toggle{min-height:30px}}
 @media(prefers-color-scheme:dark){:root{--bg:#18251f;--ink:#eff1df;--muted:#a2ada2;--card:#223229;--line:#38483b;--active:#e9edb5;--onactive:#243c35;--lime:#35472a;--danger:#e2a493}}
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*{transition:none!important}}
 html{scroll-behavior:smooth}
@@ -79,10 +87,10 @@ html{scroll-behavior:smooth}
 </main>
 <div class="savebar" hidden id="savebar"><div class="savebar-inner"><button type="button" class="btn-save" id="save">Сохранить</button><span id="status" role="status"></span></div></div>
 <div id="toast" role="status"></div>
-<script src="collapse-state.js"></script><script>
+<script src="archive-operations.js"></script><script src="collapse-state.js"></script><script>
 'use strict';
 const arrowSvg='<svg class="arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M6 18 18 6M6 6h12v12"/></svg>';
-let data=null,sha=null,pristine='',editing=false,dirty=false,open=null,collapsedGroups=new Set();
+let data=null,sha=null,pristine='',editing=false,dirty=false,open=null,collapsedGroups=new Set(),archiveCollapsed=true;
 const $=s=>document.querySelector(s);
 const el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e};
 const setDirty=()=>{dirty=true};
@@ -95,11 +103,11 @@ addEventListener('beforeunload',e=>{if(dirty){e.preventDefault();e.returnValue='
 
 // Транслитерация для стабильных ID новых групп; существующие ID не меняются.
 const TR={'а':'a','б':'b','в':'v','г':'g','д':'d','е':'e','ё':'e','ж':'zh','з':'z','и':'i','й':'i','к':'k','л':'l','м':'m','н':'n','о':'o','п':'p','р':'r','с':'s','т':'t','у':'u','ф':'f','х':'h','ц':'c','ч':'ch','ш':'sh','щ':'sch','ъ':'','ы':'y','ь':'','э':'e','ю':'yu','я':'ya'};
-function newGroupId(name){
+function newGroupId(name,usedIds){
  let s=[...String(name).toLowerCase()].map(ch=>TR[ch]!==undefined?TR[ch]:ch).join('');
  s=s.replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'');
  if(!s||!/^[a-z]/.test(s))s='g'+(s?'-'+s:'roup');
- const ids=new Set(data.groups.map(g=>g.id));
+ const ids=new Set(usedIds||[...data.groups.map(g=>g.id),...data.archive.map(entry=>entry.groupId)]);
  let id=s,n=2;
  while(id==='all'||ids.has(id))id=s+'-'+n++;
  return id;
@@ -219,7 +227,7 @@ function renderGroups(){
   const h=el('h2');
   if(editing){
    const hd=el('button','handle','≡');hd.type='button';hd.setAttribute('aria-label','Перетащить группу '+g.name);
-   attachDrag(hd,section,'.group',data.groups);
+   attachDrag(hd,section,'.group:not(.archive-group)',data.groups);
    h.append(hd);
   }
   const toggle=el('button','group-toggle');
@@ -277,6 +285,116 @@ function renderGroups(){
   addG.onclick=()=>{const g={id:newGroupId('group'),name:'',icon:'📁',items:[],isNew:true};data.groups.push(g);open={kind:'group',ref:g};setDirty();render()};
   root.append(addG);
  }
+ renderArchive(root);
+}
+
+function archiveSource(entry){
+ const group=data.groups.find(g=>g.id===entry.groupId);
+ return group?group.name:entry.groupName;
+}
+
+function renderArchive(root){
+ if(!editing&&!data.archive.length)return;
+ const section=el('section','group archive-group'+(!editing&&archiveCollapsed?' collapsed':''));
+ const h=el('h2');
+ const toggle=el('button','group-toggle');
+ toggle.type='button';
+ toggle.disabled=editing;
+ const listId=GroupCollapseState.archiveListId(data.groups.map(g=>g.id));
+ const collapsed=!editing&&archiveCollapsed;
+ toggle.setAttribute('aria-expanded',String(!collapsed));
+ toggle.setAttribute('aria-controls',listId);
+ const indicator=document.createElementNS('http://www.w3.org/2000/svg','svg');
+ indicator.setAttribute('class','collapse-indicator');
+ indicator.setAttribute('viewBox','0 0 24 24');
+ indicator.setAttribute('fill','none');
+ indicator.setAttribute('stroke','currentColor');
+ indicator.setAttribute('stroke-width','2');
+ indicator.setAttribute('stroke-linecap','round');
+ indicator.setAttribute('stroke-linejoin','round');
+ indicator.setAttribute('aria-hidden','true');
+ indicator.setAttribute('focusable','false');
+ const chevron=document.createElementNS('http://www.w3.org/2000/svg','path');
+ chevron.setAttribute('d','m9 18 6-6-6-6');
+ indicator.append(chevron);
+ toggle.append(indicator,el('span','group-name','📦 Архив'),el('span','count',String(data.archive.length)));
+ toggle.onclick=()=>{
+  if(editing)return;
+  archiveCollapsed=!archiveCollapsed;
+  GroupCollapseState.saveArchive(archiveCollapsed);
+  render();
+  document.querySelector('.archive-group .group-toggle')?.focus();
+ };
+ h.append(toggle);
+ section.append(h);
+ const list=el('div','list');
+ list.id=listId;
+ list.hidden=collapsed;
+ for(const entry of data.archive){
+  list.append(archiveRowEl(entry));
+  if(editing&&open&&open.ref===entry)list.append(archiveRowEditor(entry));
+ }
+ section.append(list);
+ root.append(section);
+}
+
+function archiveRowEl(entry){
+ const row=el(editing?'button':'a','row archive-row'+(editing?' archive-row-button':''));
+ if(editing){
+  row.type='button';
+  if(open&&open.ref===entry)row.classList.add('sel');
+  row.onclick=()=>{open=open&&open.ref===entry?null:{kind:'archive',ref:entry};render()};
+ }else{
+  row.href=entry.item[3];
+ }
+ const icon=el('span','emoji',entry.item[0]);
+ icon.setAttribute('aria-hidden','true');
+ const content=el('span','archive-row-content');
+ content.append(el('span','name',entry.item[1]||'(без названия)'));
+ content.append(el('span','archive-source','Из категории: '+archiveSource(entry)));
+ row.append(icon,content);
+ if(!editing)row.insertAdjacentHTML('beforeend',arrowSvg);
+ return row;
+}
+
+function archiveRowEditor(entry){
+ const panel=el('div','panel in-list');
+ const line=el('div','line');
+ const origin=data.groups.find(g=>g.id===entry.groupId);
+ let select=null;
+ if(!origin&&data.groups.length){
+  select=el('select');
+  select.setAttribute('aria-label','Категория для восстановления');
+  const prompt=el('option',null,'Выберите категорию');
+  prompt.value='';
+  prompt.selected=true;
+  select.append(prompt);
+  for(const group of data.groups){
+   const option=el('option',null,group.icon+' '+(group.name||'(группа)'));
+   option.value=group.id;
+   select.append(option);
+  }
+  line.append(select);
+ }else if(!origin){
+  const note=el('span',null,'Сначала создайте категорию для восстановления.');
+  note.style.cssText='font-size:12px;color:var(--muted);align-self:center;flex:1';
+  line.append(note);
+ }
+ const restore=btn('Восстановить','Восстановить карточку',()=>{
+  if(!ArchiveOperations.restoreItem(data,entry,select?select.value:undefined))return;
+  open=null;setDirty();render();
+},'grow',!origin);
+ if(select)select.onchange=()=>{restore.disabled=!select.value};
+ const remove=btn('Удалить из архива','Удалить карточку из архива',()=>{
+  if(!confirm('Удалить «'+(entry.item[1]||'без названия')+'» из архива Компаса? Разговор в ChatGPT не удалится.'))return;
+  ArchiveOperations.deleteArchivedItem(data,entry);open=null;setDirty();render();
+},'btn-del');
+ const done=btn('Готово','Свернуть редактор архивной карточки',()=>{open=null;render()});
+ const actions=el('div','line archive-actions');
+ actions.append(restore,remove,done);
+ if(line.children.length)panel.append(line);
+ panel.append(actions);
+ return panel;
 }
 
 function saveCollapsedGroups(){
@@ -344,6 +462,10 @@ function rowEditor(it,g){
   setDirty();render();
  };
  l3.append(sel,
+  btn('В архив','Переместить чат в архив',()=>{
+   ArchiveOperations.archiveItem(data,g,it,new Date().toISOString());
+   open=null;setDirty();render();
+  }),
   btn('🗑','Удалить чат из меню',()=>{if(!confirm('Убрать «'+(it[1]||'без названия')+'» из Компаса? Сам чат в ChatGPT не удалится.'))return;g.items.splice(g.items.indexOf(it),1);data.pinned=data.pinned.filter(url=>url!==it[3]);open=null;setDirty();render()},'btn-del'),
   btn('Готово','Свернуть редактор чата',()=>{open=null;render()}),
  );
@@ -410,11 +532,27 @@ $('#editToggle').onclick=()=>{
 };
 
 $('#save').onclick=async()=>{
- for(const g of data.groups)if(g.isNew)g.id=newGroupId(g.name||'group');
+ const newIds=new Set(data.groups.filter(g=>g.isNew).map(g=>g.id));
+ const usedIds=new Set([
+  ...data.groups.filter(g=>!g.isNew).map(g=>g.id),
+  ...data.archive.map(entry=>entry.groupId).filter(id=>!newIds.has(id)),
+ ]);
+ const groupIds=new Map();
+ for(const g of data.groups){
+  const id=g.isNew?newGroupId(g.name||'group',usedIds):g.id;
+  groupIds.set(g.id,id);usedIds.add(id);
+ }
  const payload={
   projects:data.projects.map(p=>p.map(s=>s.trim())),
-  groups:data.groups.map(g=>({id:g.id,name:g.name.trim(),icon:g.icon.trim(),items:g.items.map(it=>it.map(s=>s.trim()))})),
+  groups:data.groups.map(g=>({id:groupIds.get(g.id),name:g.name.trim(),icon:g.icon.trim(),items:g.items.map(it=>it.map(s=>s.trim()))})),
   pinned:data.pinned.map(url=>url.trim()),
+  archive:ArchiveOperations.remapArchiveGroupIds(data.archive,groupIds).map(entry=>({
+   item:entry.item,
+   groupId:entry.groupId,
+   groupName:entry.groupName,
+   position:entry.position,
+   archivedAt:entry.archivedAt,
+  })),
  };
  const saveBtn=$('#save');saveBtn.disabled=true;setStatus('Сохранение…');
  try{
@@ -422,7 +560,7 @@ $('#save').onclick=async()=>{
   const body=await res.json().catch(()=>({}));
   if(!res.ok)throw Error(body.error||'Ошибка сохранения ('+res.status+')');
   sha=body.sha||sha;
-  data={projects:payload.projects,groups:payload.groups,pinned:payload.pinned};
+  data={projects:payload.projects,groups:payload.groups,pinned:payload.pinned,archive:payload.archive};
   pristine=JSON.stringify(data);
   dirty=false;open=null;editing=false;
   saveCollapsedGroups();
@@ -443,9 +581,15 @@ fetch('api/load',{cache:'no-store'})
  .then(async r=>{const b=await r.json().catch(()=>({}));if(!r.ok||!isData(b.data))throw Error(b.error||'');return b})
  .then(b=>{
   sha=b.sha;
-  data={projects:b.data.projects.map(p=>[...p]),groups:b.data.groups.map(g=>({id:g.id,name:g.name,icon:g.icon,items:g.items.map(it=>[...it])})),pinned:b.data.pinned?[...b.data.pinned]:[]};
+  data={
+   projects:b.data.projects.map(p=>[...p]),
+   groups:b.data.groups.map(g=>({id:g.id,name:g.name,icon:g.icon,items:g.items.map(it=>[...it])})),
+   pinned:b.data.pinned?[...b.data.pinned]:[],
+   archive:(b.data.archive||[]).map(entry=>({...entry,item:[...entry.item]})),
+  };
   pristine=JSON.stringify(data);
   collapsedGroups=GroupCollapseState.load(data.groups.map(g=>g.id));
+  archiveCollapsed=GroupCollapseState.loadArchive();
   saveCollapsedGroups();
   render();
  })

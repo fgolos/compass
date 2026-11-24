@@ -1,6 +1,6 @@
 'use strict';
 
-const { putFile, validateData, httpError } = require('./_lib.js');
+const { fetchFile, putFile, validateData, httpError } = require('./_lib.js');
 
 const MAX_BODY = 300 * 1024;
 
@@ -19,6 +19,10 @@ module.exports = async (req, res) => {
       throw httpError(400, 'Нет корректного sha исходной версии');
     }
     const canonical = validateData(data);
+    const current = await fetchFile();
+    if (current.sha === sha && current.data.archive !== undefined && data.archive === undefined) {
+      throw httpError(409, 'Эта версия содержит архив. Обновите Компас перед сохранением, чтобы не потерять его.');
+    }
     const content = JSON.stringify(canonical, null, 2) + '\n';
     const result = await putFile(content, sha);
     return res.status(200).json({
