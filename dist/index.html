@@ -16,14 +16,17 @@ button{font:inherit;cursor:pointer;touch-action:manipulation;-webkit-tap-highlig
 .tab.hit{background:var(--active);color:var(--onactive);border-color:var(--active)}
 .edit-btn{flex:none;width:44px;height:44px;border:1px solid var(--line);border-radius:99px;display:flex;align-items:center;justify-content:center;color:var(--muted);text-decoration:none;font-size:16px;background:var(--card)}
 body.editing .edit-btn{background:var(--active);color:var(--onactive);border-color:var(--active)}
-.group{margin:8px 0 12px;scroll-margin-top:62px}
-.group h2{display:flex;align-items:center;gap:6px;font-size:11px;font-weight:650;letter-spacing:.8px;text-transform:uppercase;color:var(--muted);margin:0 0 5px 2px}
-.group-toggle{display:flex;align-items:center;gap:6px;flex:1;min-width:0;min-height:44px;padding:0 6px 0 2px;border:0;background:transparent;color:inherit;text-align:left;font:inherit;letter-spacing:inherit;text-transform:inherit}
+.group{margin:4px 0 8px;scroll-margin-top:62px}
+.group.collapsed{margin-bottom:2px}
+.group h2{display:flex;align-items:center;gap:6px;font-size:11px;font-weight:650;letter-spacing:.8px;text-transform:uppercase;color:var(--muted);margin:0 0 3px 2px}
+.group.collapsed h2{margin-bottom:0}
+.group-toggle{display:flex;align-items:center;gap:8px;flex:1;min-width:0;min-height:44px;padding:0 6px 0 2px;border:0;background:transparent;color:inherit;text-align:left;font:inherit;letter-spacing:inherit;text-transform:inherit}
 .group-toggle:disabled{cursor:default}
-.collapse-indicator{flex:none;font-size:15px;opacity:.65;transition:transform .15s}
-.group-toggle[aria-expanded="false"] .collapse-indicator{transform:rotate(-90deg)}
+.collapse-indicator{display:block;width:17px;height:17px;flex:none;color:var(--ink);transition:transform .15s}
+.group-toggle[aria-expanded="true"] .collapse-indicator{transform:rotate(90deg)}
+.group-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .pin-btn[aria-pressed="true"]{color:var(--active);background:var(--lime)}
-.count{font-weight:400;margin-left:2px;opacity:.8}
+.count{flex:none;font-weight:400;margin-left:auto;opacity:.85}
 .spacer{flex:1}
 .mini{min-width:44px;min-height:40px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--muted);font-size:13px;letter-spacing:0}
 .list{background:var(--card);border:1px solid var(--line);border-radius:14px;overflow:hidden}
@@ -62,7 +65,7 @@ select{flex:1;appearance:none;-webkit-appearance:none}
 #status.err{color:var(--danger)}
 #toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(20px + env(safe-area-inset-bottom));z-index:4;background:var(--active);color:var(--onactive);border-radius:99px;padding:11px 18px;font-size:13px;pointer-events:none;opacity:0;transition:opacity .25s}
 #toast.show{opacity:1}
-@media(min-width:650px){.list{border-radius:16px}}
+@media(min-width:650px){.list{border-radius:16px}.group-toggle,.group h2>.handle,.group h2>.mini{min-height:30px}}
 @media(prefers-color-scheme:dark){:root{--bg:#18251f;--ink:#eff1df;--muted:#a2ada2;--card:#223229;--line:#38483b;--active:#e9edb5;--onactive:#243c35;--lime:#35472a;--danger:#e2a493}}
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*{transition:none!important}}
 html{scroll-behavior:smooth}
@@ -211,23 +214,34 @@ function renderFocus(){
 function renderGroups(){
  const root=$('#groups');root.textContent='';
  data.groups.forEach((g,gi)=>{
-  const section=el('section','group');section.id=g.id;
+  const collapsed=!editing&&collapsedGroups.has(g.id);
+  const section=el('section','group'+(collapsed?' collapsed':''));section.id=g.id;
   const h=el('h2');
   if(editing){
    const hd=el('button','handle','≡');hd.type='button';hd.setAttribute('aria-label','Перетащить группу '+g.name);
    attachDrag(hd,section,'.group',data.groups);
    h.append(hd);
   }
-  const collapsed=!editing&&collapsedGroups.has(g.id);
   const toggle=el('button','group-toggle');
   toggle.type='button';
   let listId=GroupCollapseState.listId(gi,data.groups.map(group=>group.id));
   toggle.setAttribute('aria-expanded',String(!collapsed));
   toggle.setAttribute('aria-controls',listId);
   toggle.disabled=editing;
-  toggle.append(el('span',null,g.icon+' '+(g.name||'(группа)')),el('span','count',String(g.items.length)));
-  const indicator=el('span','collapse-indicator','⌄');indicator.setAttribute('aria-hidden','true');
-  toggle.append(indicator);
+  const indicator=document.createElementNS('http://www.w3.org/2000/svg','svg');
+  indicator.setAttribute('class','collapse-indicator');
+  indicator.setAttribute('viewBox','0 0 24 24');
+  indicator.setAttribute('fill','none');
+  indicator.setAttribute('stroke','currentColor');
+  indicator.setAttribute('stroke-width','2');
+  indicator.setAttribute('stroke-linecap','round');
+  indicator.setAttribute('stroke-linejoin','round');
+  indicator.setAttribute('aria-hidden','true');
+  indicator.setAttribute('focusable','false');
+  const chevron=document.createElementNS('http://www.w3.org/2000/svg','path');
+  chevron.setAttribute('d','m9 18 6-6-6-6');
+  indicator.append(chevron);
+  toggle.append(indicator,el('span','group-name',g.icon+' '+(g.name||'(группа)')),el('span','count',String(g.items.length)));
   toggle.onclick=()=>{
    if(editing)return;
    if(collapsedGroups.has(g.id))collapsedGroups.delete(g.id);else collapsedGroups.add(g.id);
