@@ -2,7 +2,7 @@
 
 const assert = require('node:assert/strict');
 const test = require('node:test');
-const { load, save } = require('../dist/collapse-state.js');
+const { listId, load, save } = require('../dist/collapse-state.js');
 
 const storageKey = 'compass.collapsed-groups.v1';
 
@@ -38,7 +38,15 @@ test('load keeps collapsed state by ID and ignores deleted groups', () => {
   });
 });
 
-test('save stores only collapsed IDs that still exist', () => {
+test('list IDs avoid group ID collisions', () => {
+  assert.equal(listId(0, ['compass-group-items-0']), 'compass-group-items-0-list');
+  assert.equal(
+    listId(1, ['compass-group-items-1', 'compass-group-items-1-list']),
+    'compass-group-items-1-list-list',
+  );
+});
+
+test('save removes stale IDs from memory and local storage', () => {
   let value;
   withLocalStorage({
     getItem: () => value,
@@ -47,8 +55,16 @@ test('save stores only collapsed IDs that still exist', () => {
       value = next;
     },
   }, () => {
-    save(['daily', 'projects'], new Set(['daily', 'deleted']));
+    const collapsed = new Set(['daily', 'deleted']);
+    save(['daily', 'projects'], collapsed);
     assert.equal(value, '["daily"]');
+    assert.deepEqual([...collapsed], ['daily']);
+    save([], collapsed);
+    assert.equal(value, '[]');
+    assert.deepEqual([...collapsed], []);
+    save(['daily'], collapsed);
+    assert.equal(value, '[]');
+    assert.deepEqual([...collapsed], []);
   });
 });
 

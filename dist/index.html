@@ -221,8 +221,7 @@ function renderGroups(){
   const collapsed=!editing&&collapsedGroups.has(g.id);
   const toggle=el('button','group-toggle');
   toggle.type='button';
-  const listId='compass-group-items-'+gi;
-  while(data.groups.some(group=>group.id===listId))listId+='-list';
+  let listId=GroupCollapseState.listId(gi,data.groups.map(group=>group.id));
   toggle.setAttribute('aria-expanded',String(!collapsed));
   toggle.setAttribute('aria-controls',listId);
   toggle.disabled=editing;

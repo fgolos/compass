@@ -3,6 +3,13 @@
 (function (root) {
   const STORAGE_KEY = 'compass.collapsed-groups.v1';
 
+  function listId(index, groupIds) {
+    let id = `compass-group-items-${index}`;
+    const ids = new Set(groupIds);
+    while (ids.has(id)) id += '-list';
+    return id;
+  }
+
   function load(groupIds) {
     try {
       const saved = JSON.parse(root.localStorage.getItem(STORAGE_KEY) || '[]');
@@ -15,16 +22,19 @@
   }
 
   function save(groupIds, collapsedIds) {
+    const validIds = new Set(groupIds);
+    for (const id of collapsedIds) {
+      if (!validIds.has(id)) collapsedIds.delete(id);
+    }
+
     try {
-      const validIds = new Set(groupIds);
-      const saved = [...collapsedIds].filter(id => validIds.has(id));
-      root.localStorage.setItem(STORAGE_KEY, JSON.stringify(saved));
+      root.localStorage.setItem(STORAGE_KEY, JSON.stringify([...collapsedIds]));
     } catch {
       // The in-memory state remains usable when browser storage is unavailable.
     }
   }
 
-  const api = { load, save };
+  const api = { listId, load, save };
   root.GroupCollapseState = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(globalThis);
