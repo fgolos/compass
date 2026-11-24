@@ -36,12 +36,12 @@ body.editing .edit-btn{display:none}
 .row{display:flex;align-items:center;gap:10px;min-height:44px;padding:4px 12px;text-decoration:none;color:var(--ink);-webkit-tap-highlight-color:transparent}
 .row+.row,.panel.in-list+.row,.row+.panel.in-list{border-top:1px solid var(--line)}
 .row:active{background:var(--bg)}
-.row.editable{cursor:pointer;padding-left:4px;flex-wrap:wrap;touch-action:none}
+.row.editable{cursor:pointer;padding-left:4px;flex-wrap:wrap;touch-action:pan-y}
 .row.editable .name{flex:1 1 120px}
 .row.sel{background:var(--bg)}
 .row.dragging{opacity:.6;background:var(--lime)}
 .group.dragging{opacity:.6}
-.handle{flex:none;width:40px;min-height:44px;border:none;background:none;color:var(--muted);font-size:17px;touch-action:none;cursor:grab}
+.handle{flex:none;width:40px;min-height:44px;border:none;background:none;color:var(--muted);font-size:17px;touch-action:pan-y;cursor:grab}
 .drag-placeholder{display:block;min-height:44px;background:var(--lime);border:2px dashed var(--active);border-radius:8px;opacity:.8}
 .empty-list{padding:10px 12px;color:var(--muted);font-size:12px}
 .emoji{font-size:19px;flex:none;width:24px;text-align:center}
@@ -58,7 +58,8 @@ input::placeholder{color:var(--muted);opacity:.7}
 select{flex:1;appearance:none;-webkit-appearance:none}
 .panel{display:grid;gap:8px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px;margin:6px 0}
 .list .panel{border:none;border-radius:0;margin:0;background:var(--bg)}
-.line{display:flex;gap:8px}
+.line{display:flex;gap:8px;flex-wrap:wrap}
+.drag-ghost{position:fixed;z-index:6;pointer-events:none;opacity:.9;background:var(--card);border:2px solid var(--active);border-radius:8px;padding:8px 12px;box-shadow:0 6px 18px #0003;transform:translate(-50%,-50%);white-space:nowrap}
 .btn{flex:none;min-width:44px;min-height:44px;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink);font-size:15px}
 .btn:disabled{opacity:.35;cursor:default}
 .btn-del{color:var(--danger)}
@@ -96,6 +97,8 @@ const arrowSvg='<svg class="arrow" viewBox="0 0 24 24" fill="none" stroke="curre
 let data=null,sha=null,pristine='',editing=false,dirty=false,saving=false,open=null,collapsedGroups=new Set(),archiveCollapsed=true;
 let resizeObserver=null;
 let renderAnchor=null,restoreFocusKey=null,activeDragCancel=null;
+const itemKeys=new WeakMap();let nextItemKey=1;
+const itemKey=it=>{let key=itemKeys.get(it);if(!key){key='item-'+nextItemKey++;itemKeys.set(it,key)}return key};
 const $=s=>document.querySelector(s);
 const el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e};
 const setDirty=()=>{dirty=true;syncSaveButton()};
@@ -148,7 +151,7 @@ function rememberViewport(){
 function restoreViewport(){
  if(renderAnchor){
   const scope=renderAnchor.scope||'all';
-  const row=[...document.querySelectorAll((scope==='groups'?'#groups ':'')+'.row[data-chat-url]')].find(e=>e.dataset.chatUrl===renderAnchor.key);
+  const row=[...document.querySelectorAll((scope==='groups'?'#groups ':'')+'.row[data-item-key]')].find(e=>e.dataset.itemKey===renderAnchor.key);
   if(row)scrollBy({top:row.getBoundingClientRect().top-renderAnchor.offset,behavior:'auto'});
  }
  if(restoreFocusKey){
@@ -160,7 +163,6 @@ function restoreViewport(){
 }
 function render(){
  if(activeDragCancel)activeDragCancel();
- rememberViewport();
  document.body.classList.toggle('editing',editing);
  const tg=$('#editToggle');tg.hidden=editing;tg.textContent='✎';
  tg.setAttribute('aria-label',editing?'Закрыть редактор':'Редактировать список');
@@ -210,6 +212,10 @@ function renderGroups(){
    hd.setAttribute('aria-keyshortcuts','ArrowUp ArrowDown Home End');
    attachDrag(hd,section,'.group:not(.archive-group)',data.groups);
    h.append(hd);
+   h.onpointerdown=e=>{
+    if(e.target.closest('button,input,select,a'))return;
+    hd.onpointerdown(e);
+   };
   }
   const toggle=el('button','group-toggle');
   toggle.type='button';
@@ -330,7 +336,8 @@ function archiveRowEl(entry){
   row.setAttribute('role','group');
   row.setAttribute('aria-label','Архивная карточка «'+(entry.item[1]||'без названия')+'»');
   if(open&&open.ref===entry)row.classList.add('sel');
-  const configure=btn('✎','Настроить архивную карточку',()=>{open=open&&open.ref===entry?null:{kind:'archive',ref:entry};render()});
+  const origin=data.groups.find(g=>g.id===entry.groupId);
+  const configure=btn(origin?'✎':'Восстановить…',origin?'Настроить архивную карточку':'Выбрать категорию для восстановления',()=>{open=open&&open.ref===entry?null:{kind:'archive',ref:entry};render()},'edit-action');
   row.append(configure);
  }else{
   row.href=entry.item[3];
@@ -342,7 +349,6 @@ function archiveRowEl(entry){
  content.append(el('span','archive-source','Из категории: '+archiveSource(entry)));
  row.append(icon,content);
  if(editing){
-  const origin=data.groups.find(g=>g.id===entry.groupId);
   if(origin)row.append(btn('Восстановить','Восстановить карточку',()=>{if(ArchiveOperations.restoreItem(data,entry)){open=null;setDirty();render()}},'quick-action'));
   row.append(btn('Удалить','Удалить карточку из архива',()=>{
    if(confirm('Удалить «'+(entry.item[1]||'без названия')+'» из архива Компаса? Разговор в ChatGPT не удалится.')){
@@ -417,11 +423,16 @@ function rowEl(it,g,focused=false){
   a.setAttribute('role','group');
   a.setAttribute('aria-label','Редактировать «'+(it[1]||'без названия')+'»');
   a.dataset.chatUrl=it[3]||'new-chat';
+  a.dataset.itemKey=itemKey(it);
   if(!focused&&open&&open.ref===it)a.classList.add('sel');
   const hd=el('button','handle','≡');hd.type='button';hd.setAttribute('aria-label','Перетащить «'+it[1]+'»');hd.title='Стрелки ↑↓ также меняют порядок';
-  hd.dataset.focusKey='chat:'+((it[3]||it[1]||'new').replace(/[^a-z0-9]+/gi,'-'));
+  hd.dataset.focusKey='chat:'+itemKey(it)+':'+(focused?'focus':'group:'+g.id);
   hd.setAttribute('aria-keyshortcuts','ArrowUp ArrowDown Home End');
   attachDrag(hd,a,'.row',focused?data.pinned:g.items,focused?url:it);
+  a.onpointerdown=e=>{
+   if(e.target.closest('button,input,select,a,.panel'))return;
+   hd.onpointerdown(e);
+  };
   a.append(hd);
  }else if(url){a.href=url}
  const em=el('span','emoji',it[0]);em.setAttribute('aria-hidden','true');
@@ -453,7 +464,7 @@ function pinButton(it,g,focused){
  b.type='button';b.disabled=!it[3];
  b.setAttribute('aria-label',(pinned?'Открепить «':'Закрепить «')+(it[1]||'без названия')+'»');
  b.setAttribute('aria-pressed',String(pinned));
- b.dataset.focusKey='pin:'+(focused?'focus:':'group:'+g.id+':')+((it[3]||it[1]||'new').replace(/[^a-z0-9]+/gi,'-'));
+ b.dataset.focusKey='pin:'+(focused?'focus:':'group:'+g.id+':')+itemKey(it);
  b.title=pinned?'Открепить':'Закрепить';
  b.onclick=e=>{e.stopPropagation();togglePin(it,focused)};
  return b;
@@ -461,9 +472,10 @@ function pinButton(it,g,focused){
 
 function togglePin(it,focused){
  if(saving)return;
- const current=[...document.querySelectorAll('#groups .row[data-chat-url]')].find(row=>row.dataset.chatUrl===it[3]);
- if(current)renderAnchor={key:current.dataset.chatUrl,scope:'groups',offset:current.getBoundingClientRect().top};
- restoreFocusKey='pin:'+(focused?'group:':'group:'+findChat(it[3])?.g.id+':')+((it[3]||it[1]||'new').replace(/[^a-z0-9]+/gi,'-'));
+ const current=[...document.querySelectorAll('#groups .row[data-item-key]')].find(row=>row.dataset.itemKey===itemKey(it));
+ if(current)renderAnchor={key:itemKey(it),scope:'groups',offset:current.getBoundingClientRect().top};
+ const source=findChat(it[3]);
+ restoreFocusKey='pin:'+(focused?'group:'+source?.g.id+':':'group:'+source?.g.id+':')+itemKey(it);
  const i=data.pinned.indexOf(it[3]);
  if(i<0)data.pinned.push(it[3]);
  else data.pinned.splice(i,1);
@@ -493,7 +505,7 @@ function rowEditor(it,g){
   const i=g.items.indexOf(it),to=i+delta;
   if(i<0||to<0||to>=g.items.length)return;
   [g.items[i],g.items[to]]=[g.items[to],g.items[i]];
-  setDirty();restoreFocusKey='chat:'+((it[3]||it[1]||'new').replace(/[^a-z0-9]+/gi,'-'));render();
+  setDirty();restoreFocusKey='chat:'+itemKey(it)+':group:'+g.id;render();
  };
  l3.append(sel,
   btn('↑','Переместить чат выше',()=>move(-1),null,g.items.indexOf(it)===0),
@@ -532,7 +544,7 @@ function attachDrag(handle,item,selector,items,model){
  if(item.matches('.row')){
   const key=handle.dataset.focusKey;
   const sourceItems=items;
-  let timer=0,active=false,done=false,placeholder=null,lastX=0,lastY=0,scrollTimer=0,canStart=false,pointerId=null,scrolling=false;
+  let timer=0,active=false,done=false,placeholder=null,ghost=null,lastX=0,lastY=0,scrollTimer=0,canStart=false,pointerId=null;
   const rows=list=>[...list.children].filter(x=>x.matches('.row')&&x!==item);
   const lists=()=>[...document.querySelectorAll('.drop-zone')].filter(list=>!list.hidden&&!list.closest('.archive-group'));
   const listAt=(x,y)=>{const hit=document.elementFromPoint(x,y);const list=hit?.closest('.drop-zone');return list&&lists().includes(list)?list:null};
@@ -550,8 +562,9 @@ function attachDrag(handle,item,selector,items,model){
     if(child.matches('.row')&&child!==item)targetIndex++;
    }
    if(placeholder)placeholder.remove();
+   if(ghost)ghost.remove();
    item.style.display='';
-   handle.onlostpointercapture=null;
+   document.documentElement.onlostpointercapture=null;
    try{document.documentElement.releasePointerCapture(pointerId)}catch{}
    item.classList.remove('dragging');
    activeDragCancel=null;
@@ -585,19 +598,21 @@ function attachDrag(handle,item,selector,items,model){
    lastX=e.clientX;lastY=e.clientY;
    if(!active){
     const dx=e.clientX-item._dragX,dy=e.clientY-item._dragY;
-    if(e.pointerType==='touch'&&!canStart){
+     if(e.pointerType==='touch'&&!canStart){
      if(Math.abs(dy)>Math.abs(dx)&&Math.abs(dy)>=6){
-      scrolling=true;item._dragY=e.clientY;scrollBy(0,-dy);
+       clearTimeout(timer);done=true;
+       document.removeEventListener('pointermove',move);document.removeEventListener('pointerup',pointerUp);
+       document.removeEventListener('pointercancel',cancelDrag);activeDragCancel=null;
+       return;
+      }
       return;
-     }
-     return;
     }
     if(Math.hypot(dx,dy)<6)return;
     begin();
    }
    if(saving)return;
    if(active&&e.pointerType==='touch')e.preventDefault();
-   if(scrolling&&e.pointerType==='touch'){const dy=e.clientY-item._dragY;item._dragY=e.clientY;scrollBy(0,-dy);return}
+   if(ghost){ghost.style.left=e.clientX+'px';ghost.style.top=e.clientY+'px'}
    const list=listAt(e.clientX,e.clientY);
    if(!list)return;
    let ref=null;
@@ -609,9 +624,13 @@ function attachDrag(handle,item,selector,items,model){
    active=true;clearTimeout(timer);
    item._dragMoved=true;
    placeholder=el('div','row drag-placeholder');
+   ghost=el('div','drag-ghost',item.querySelector('.name')?.textContent||'Перемещение');
+   document.body.append(ghost);
    placeholder.style.height=item.getBoundingClientRect().height+'px';
    placeholder.setAttribute('aria-hidden','true');
    item.style.display='none';item.classList.add('dragging');
+   try{document.documentElement.setPointerCapture(pointerId)}catch{}
+   document.documentElement.onlostpointercapture=()=>{if(active)cancelDrag({pointerId})};
    item.parentElement.insertBefore(placeholder,item.nextSibling);
    document.addEventListener('keydown',escape);
    activeDragCancel=()=>finish(true);
@@ -645,8 +664,6 @@ function attachDrag(handle,item,selector,items,model){
    document.addEventListener('pointercancel',cancelDrag);
    document.addEventListener('keydown',escape);
    activeDragCancel=()=>finish(true);
-   handle.onlostpointercapture=()=>{if(active)cancelDrag()};
-   try{document.documentElement.setPointerCapture(pointerId)}catch{}
   };
   return;
  }
@@ -665,20 +682,22 @@ function attachDrag(handle,item,selector,items,model){
  handle.onpointerdown=e=>{
   if(saving||e.button!==0||activeDragCancel)return;
   const box=item.parentElement,from=[...box.children].filter(x=>x.matches(selector)).indexOf(item);
-  let active=false,done=false,placeholder=null,lastX=e.clientX,lastY=e.clientY,touchY=e.clientY,scrollTimer=0,pointerId=e.pointerId,validDrop=false,canStart=e.pointerType!=='touch',holdTimer=0,scrolling=false;
-  const els=()=>[...box.children].filter(x=>x.matches(selector));
+  let active=false,done=false,placeholder=null,ghost=null,lastX=e.clientX,lastY=e.clientY,scrollTimer=0,pointerId=e.pointerId,validDrop=false,canStart=e.pointerType!=='touch',holdTimer=0;
+  const els=()=>[...box.children].filter(x=>x.matches(selector)&&x!==item&&x!==placeholder);
+  const groupAt=(x,y)=>{const hit=document.elementFromPoint(x,y);const target=hit?.closest('.group');return target&&target!==item&&target!==document.querySelector('.archive-group')&&box.contains(target)?target:null};
   const finish=cancel=>{
    if(done)return;done=true;clearInterval(scrollTimer);
    document.removeEventListener('pointermove',move);document.removeEventListener('pointerup',up);
    document.removeEventListener('pointercancel',cancelDrag);document.removeEventListener('keydown',escape);
    let to=-1;
    if(placeholder){to=0;for(const child of box.children){if(child===placeholder)break;if(child.matches(selector)&&child!==item)to++}}
-   if(placeholder)placeholder.remove();item.style.display='';item.classList.remove('dragging');
+   if(placeholder)placeholder.remove();if(ghost)ghost.remove();item.style.display='';item.classList.remove('dragging');
    clearTimeout(holdTimer);
+   document.documentElement.onlostpointercapture=null;
    try{document.documentElement.releasePointerCapture(pointerId)}catch{}
    activeDragCancel=null;
    if(!active){return}
-   if(cancel||saving){render();return}
+   if(cancel||saving||!validDrop){render();return}
    if(to>-1&&to!==from){const [m]=items.splice(from,1);items.splice(Math.min(to,items.length),0,m);setDirty()}
    restoreFocusKey=key;render();
   };
@@ -686,8 +705,10 @@ function attachDrag(handle,item,selector,items,model){
   const cancelDrag=ev=>{if(ev?.pointerId!==pointerId)return;finish(true)},up=ev=>{
    if(ev.pointerId!==pointerId)return;
    move(ev);
-   const target=els().find(r=>{const rc=r.getBoundingClientRect();return ev.clientX>=rc.left&&ev.clientX<=rc.right&&ev.clientY>=rc.top&&ev.clientY<=rc.bottom});
-   finish(active&&!validDrop||!target);
+   const hit=document.elementFromPoint(ev.clientX,ev.clientY);
+   const target=groupAt(ev.clientX,ev.clientY)||(hit===placeholder?placeholder:null);
+   validDrop=!!target;
+   finish(!active||!validDrop);
   };
   const move=ev=>{
    if(ev.pointerId!==pointerId)return;
@@ -695,30 +716,35 @@ function attachDrag(handle,item,selector,items,model){
    lastY=ev.clientY;
    if(!active){
     if(ev.pointerType==='touch'&&!canStart){
-     if(scrolling||Math.abs(ev.clientY-e.clientY)>Math.abs(ev.clientX-e.clientX)&&Math.abs(ev.clientY-e.clientY)>=6){
-      scrolling=true;const dy=ev.clientY-touchY;touchY=ev.clientY;scrollBy(0,-dy);
+     if(Math.abs(ev.clientY-e.clientY)>Math.abs(ev.clientX-e.clientX)&&Math.abs(ev.clientY-e.clientY)>=6){
+      clearTimeout(holdTimer);done=true;
+      document.removeEventListener('pointermove',move);document.removeEventListener('pointerup',up);
+      document.removeEventListener('pointercancel',cancelDrag);activeDragCancel=null;
      }
      return;
     }
     if(Math.hypot(ev.clientX-e.clientX,ev.clientY-e.clientY)<6)return;
     active=true;placeholder=el('section','drag-placeholder');placeholder.style.height=item.getBoundingClientRect().height+'px';
+    ghost=el('div','drag-ghost',item.querySelector('.group-name')?.textContent||'Перемещение');document.body.append(ghost);
     item.style.display='none';item.classList.add('dragging');item.parentElement.insertBefore(placeholder,item.nextSibling);
+    try{document.documentElement.setPointerCapture(pointerId)}catch{}
+    document.documentElement.onlostpointercapture=()=>{if(active)cancelDrag({pointerId})};
     document.addEventListener('keydown',escape);activeDragCancel=()=>finish(true);
     scrollTimer=setInterval(()=>{const d=lastY<110?-10:lastY>innerHeight-110?10:0;if(d){scrollBy({top:d,behavior:'auto'});move({pointerId,clientX:lastX,clientY:lastY})}},50);
    }
-   if(active&&e.pointerType==='touch')e.preventDefault();
-   const target=els().find(r=>{const rc=r.getBoundingClientRect();return ev.clientX>=rc.left&&ev.clientX<=rc.right&&ev.clientY>=rc.top&&ev.clientY<=rc.bottom});
+   if(active&&ev.pointerType==='touch')ev.preventDefault();
+   if(ghost){ghost.style.left=ev.clientX+'px';ghost.style.top=ev.clientY+'px'}
+   const target=groupAt(ev.clientX,ev.clientY);
    validDrop=!!target;
    if(!target)return;
    let ref=null;for(const r of els()){const rc=r.getBoundingClientRect();if(ev.clientY<rc.top+rc.height/2){ref=r;break}}
-   if(ref)box.insertBefore(placeholder,ref);else box.append(placeholder);
+   if(ref)box.insertBefore(placeholder,ref);
+   else{const add=box.querySelector(':scope > .add-line');if(add)box.insertBefore(placeholder,add);else box.append(placeholder)}
   };
   document.addEventListener('pointermove',move);document.addEventListener('pointerup',up);
   if(e.pointerType==='touch')holdTimer=setTimeout(()=>{canStart=true},180);
   document.addEventListener('pointercancel',cancelDrag);document.addEventListener('keydown',escape);
   activeDragCancel=()=>finish(true);
-  handle.onlostpointercapture=()=>{if(active)cancelDrag()};
-  try{document.documentElement.setPointerCapture(pointerId)}catch{}
  };
  const header=item.querySelector('h2');
  if(header)header.onpointerdown=e=>{

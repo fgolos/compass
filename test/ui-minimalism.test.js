@@ -67,6 +67,9 @@ test('edit rows expose direct actions and stable drag cancellation', () => {
   assert.match(page, /document\.addEventListener\('pointercancel',cancelDrag\)/);
   assert.match(page, /document\.addEventListener\('keydown',escape\)/);
   assert.match(page, /placeholder=el\('div','row drag-placeholder'\)/);
+  assert.match(page, /drag-ghost/);
+  assert.match(page, /a\.onpointerdown=e=>/);
+  assert.match(page, /h\.onpointerdown=e=>/);
   assert.match(page, /aria-keyshortcuts/);
   assert.match(page, /function archiveRowEl\(entry\)/);
   assert.match(page, /Восстановить карточку/);
@@ -80,11 +83,12 @@ test('view hides empty categories while edit mode keeps drop targets', () => {
 });
 
 test('pinning anchors the source row and restores its focused action', () => {
-  assert.match(page, /renderAnchor=\{key:current\.dataset\.chatUrl,scope:'groups',offset:current\.getBoundingClientRect\(\)\.top\}/);
+  assert.match(page, /renderAnchor=\{key:itemKey\(it\),scope:'groups',offset:current\.getBoundingClientRect\(\)\.top\}/);
   assert.match(page, /focus\(\{preventScroll:true\}\)/);
   assert.match(page, /overflow-anchor:none/);
   assert.match(page, /if\(renderAnchor\)return/);
   assert.match(page, /behavior:'auto'/);
+  assert.doesNotMatch(page, /render\(\)\{\n if\(activeDragCancel\)activeDragCancel\(\);\n rememberViewport\(\);/);
 });
 
 test('drag sessions reject invalid targets and preserve exact list kinds', () => {
