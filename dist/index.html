@@ -41,6 +41,7 @@ body.editing .edit-btn{display:none}
 .handle{flex:none;width:40px;min-height:44px;border:none;background:none;color:var(--muted);font-size:17px;touch-action:none;cursor:grab}
 .emoji{font-size:19px;flex:none;width:24px;text-align:center}
 .name{min-width:0;flex:1;font-size:15px;line-height:1.25;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pinned-indicator{flex:none;color:var(--active);font-size:13px;line-height:1;pointer-events:none}
 .chev{color:var(--muted);font-size:13px;opacity:.6;flex:none}
 .arrow{width:14px;height:14px;opacity:.4;flex:none}
 .disabled{opacity:.55}
@@ -349,7 +350,12 @@ function rowEl(it,g,focused=false){
    const pen=el('span','chev','✎');pen.setAttribute('aria-hidden','true');a.append(pen);
   }
   a.append(pinButton(it));
- }else if(url){a.insertAdjacentHTML('beforeend',arrowSvg)}
+ }else if(url){
+  if(data.pinned.includes(url)&&!focused){
+   const marker=el('span','pinned-indicator','★');marker.setAttribute('role','img');marker.setAttribute('aria-label','Закреплено');a.append(marker);
+  }
+  a.insertAdjacentHTML('beforeend',arrowSvg);
+ }
  else a.setAttribute('aria-disabled','true');
  return a;
 }

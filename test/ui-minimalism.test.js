@@ -31,6 +31,14 @@ test('edit control is a fixed, safe-area-aware 44px control', () => {
   assert.match(page, /editToggle.*aria-label="Редактировать список"/);
 });
 
+test('normal category rows have a non-interactive accessible pin indicator', () => {
+  assert.match(page, /data\.pinned\.includes\(url\)&&!focused/);
+  assert.match(page, /el\('span','pinned-indicator','★'\)/);
+  assert.match(page, /marker\.setAttribute\('role','img'\)/);
+  assert.match(page, /marker\.setAttribute\('aria-label','Закреплено'\)/);
+  assert.match(page, /pinned-indicator\{[^}]*pointer-events:none/);
+});
+
 test('editor uses fixed cancel/save actions instead of a close FAB', () => {
   assert.match(page, /id="cancel">Отменить/);
   assert.match(page, /id="save">Сохранить/);
