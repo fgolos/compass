@@ -182,6 +182,41 @@ function validateData(data) {
       items: checkedItems,
     };
   });
+  const archiveInput = data.archive === undefined ? [] : data.archive;
+  if (!Array.isArray(archiveInput)) throw httpError(422, 'archive должен быть массивом архивных карточек');
+  const archive = archiveInput.map((entry, i) => {
+    const where = `архив, карточка ${i + 1}`;
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) {
+      throw httpError(422, `Неверная запись (${where})`);
+    }
+    const fields = ['item', 'groupId', 'groupName', 'position', 'archivedAt'];
+    if (Object.keys(entry).length !== fields.length || fields.some((field) => !Object.hasOwn(entry, field))) {
+      throw httpError(422, `Неверные поля (${where})`);
+    }
+    const item = checkEntry(entry.item, 4, links, where);
+    if (typeof entry.groupId !== 'string' || !/^[a-z][a-z0-9-]*$/.test(entry.groupId) || entry.groupId === 'all') {
+      throw httpError(422, `Неверный ID исходной группы (${where})`);
+    }
+    if (typeof entry.groupName !== 'string' || !entry.groupName.trim()) {
+      throw httpError(422, `Нужно название исходной группы (${where})`);
+    }
+    if (!Number.isSafeInteger(entry.position) || entry.position < 0) {
+      throw httpError(422, `Позиция должна быть неотрицательным целым числом (${where})`);
+    }
+    if (typeof entry.archivedAt !== 'string' ||
+        !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(entry.archivedAt) ||
+        !Number.isFinite(Date.parse(entry.archivedAt)) ||
+        new Date(entry.archivedAt).toISOString() !== entry.archivedAt) {
+      throw httpError(422, `archivedAt должен быть датой UTC в формате YYYY-MM-DDTHH:mm:ss.sssZ (${where})`);
+    }
+    return {
+      item,
+      groupId: entry.groupId,
+      groupName: entry.groupName,
+      position: entry.position,
+      archivedAt: entry.archivedAt,
+    };
+  });
   const seenPins = new Set();
   const pinned = pinnedInput.map((raw, i) => {
     if (typeof raw !== 'string') throw httpError(422, `Неверная ссылка в pinned (${i + 1})`);
@@ -191,7 +226,7 @@ function validateData(data) {
     seenPins.add(raw);
     return raw;
   });
-  return { projects, groups, pinned };
+  return { projects, groups, pinned, archive };
 }
 
 module.exports = { fetchFile, putFile, validateData, httpError };
