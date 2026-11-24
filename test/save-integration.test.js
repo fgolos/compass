@@ -25,7 +25,7 @@ test('local API preserves pinned URL lifecycle and rejects stale saves', async (
   const port = await unusedPort();
   const base = `http://127.0.0.1:${port}`;
   await fs.writeFile(file, JSON.stringify({
-    projects: [['🧭', 'Project', 'https://chatgpt.com/g/project']],
+    projects: [[' 🧭 ', ' Project ', 'https://chatgpt.com/g/project']],
     groups: [
       { id: 'source', name: 'Source', icon: '📁', items: [
         ['💬', 'Chat A', '', 'https://chatgpt.com/c/a'],
@@ -77,6 +77,8 @@ test('local API preserves pinned URL lifecycle and rejects stale saves', async (
   assert.equal(response.status, 200);
   loaded = await (await fetch(`${base}/api/load`)).json();
   assert.deepEqual(loaded.data.pinned, pinned.pinned);
+  assert.deepEqual(loaded.data.projects, [[' 🧭 ', ' Project ', 'https://chatgpt.com/g/project']],
+    'ordinary saves preserve hidden project tuple values exactly');
 
   const changedUrl = 'https://chatgpt.com/c/a-renamed';
   const source = loaded.data.groups[0].items;
