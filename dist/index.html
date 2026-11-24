@@ -18,6 +18,7 @@ button{font:inherit;cursor:pointer;touch-action:manipulation;-webkit-tap-highlig
 body.editing .edit-btn{background:var(--active);color:var(--onactive);border-color:var(--active)}
 .group{margin:8px 0 12px;scroll-margin-top:62px}
 .group h2{display:flex;align-items:center;gap:6px;font-size:11px;font-weight:650;letter-spacing:.8px;text-transform:uppercase;color:var(--muted);margin:0 0 5px 2px}
+.pin-btn[aria-pressed="true"]{color:var(--active);background:var(--lime)}
 .count{font-weight:400;margin-left:2px;opacity:.8}
 .spacer{flex:1}
 .mini{min-width:44px;min-height:40px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--muted);font-size:13px;letter-spacing:0}
@@ -35,7 +36,6 @@ body.editing .edit-btn{background:var(--active);color:var(--onactive);border-col
 .chev{color:var(--muted);font-size:13px;opacity:.6;flex:none}
 .arrow{width:14px;height:14px;opacity:.4;flex:none}
 .disabled{opacity:.55}
-body:not(.editing) #daily .row:first-child{background:var(--lime)}
 .row:focus-visible,.tab:focus-visible,.project:focus-visible,.edit-btn:focus-visible,.btn:focus-visible,.mini:focus-visible,.handle:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #829341;outline-offset:-3px}
 a,button{touch-action:manipulation}
 input,select{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 12px;min-height:44px;width:100%;font-size:16px;min-width:0}
@@ -66,6 +66,7 @@ html{scroll-behavior:smooth}
 <div class="projects" id="projects"></div>
 <div id="projEd"></div>
 <nav class="toolbar" aria-label="Группы чатов"><div class="tabs" id="tabs"></div><button type="button" class="edit-btn" id="editToggle" aria-label="Редактировать список" hidden>✎</button></nav>
+<div id="focus"></div>
 <div id="groups"><p style="font-size:12px;color:var(--muted)">Загрузка…</p></div>
 <noscript>Для отображения меню включи JavaScript.</noscript>
 </main>
@@ -116,7 +117,7 @@ function render(){
  const tg=$('#editToggle');tg.hidden=false;tg.textContent=editing?'✕':'✎';
  tg.setAttribute('aria-label',editing?'Закрыть редактор':'Редактировать список');
  $('#savebar').hidden=!editing;
- renderProjects();renderTabs();renderGroups();
+ renderProjects();renderTabs();renderFocus();renderGroups();
 }
 
 function renderProjects(){
@@ -160,11 +161,39 @@ function renderProjects(){
 
 function renderTabs(){
  const box=$('#tabs');box.textContent='';
+ if(data.pinned.length){
+  const b=el('button','tab','✦ В фокусе');b.type='button';
+  b.onclick=()=>{b.classList.add('hit');setTimeout(()=>b.classList.remove('hit'),350);const s=document.getElementById('focus-section');if(s)s.scrollIntoView({block:'start'})};
+  box.append(b);
+ }
  for(const g of data.groups){
   const b=el('button','tab',g.name||'(группа)');b.type='button';
   b.onclick=()=>{b.classList.add('hit');setTimeout(()=>b.classList.remove('hit'),350);const s=document.getElementById(g.id);if(s)s.scrollIntoView({block:'start'})};
   box.append(b);
  }
+}
+
+function findChat(url){
+ for(const g of data.groups){
+  const it=g.items.find(item=>item[3]===url);
+  if(it)return {it,g};
+ }
+ return null;
+}
+
+function renderFocus(){
+ const root=$('#focus');root.textContent='';
+ if(!data.pinned.length)return;
+ const section=el('section','group focus-group');section.id='focus-section';
+ const h=el('h2');
+ h.append(el('span',null,'✦ В фокусе'),el('span','count',String(data.pinned.length)));
+ section.append(h);
+ const list=el('div','list');
+ for(const url of data.pinned){
+  const chat=findChat(url);
+  if(chat)list.append(rowEl(chat.it,chat.g,true));
+ }
+ if(list.children.length){section.append(list);root.append(section)}
 }
 
 function renderGroups(){
@@ -206,24 +235,45 @@ function renderGroups(){
  }
 }
 
-function rowEl(it,g){
+function rowEl(it,g,focused=false){
  const url=it[3];
  const a=el(editing?'div':(url?'a':'div'),'row'+(!editing&&!url?' disabled':''));
  if(editing){
   a.classList.add('editable');
-  if(open&&open.ref===it)a.classList.add('sel');
+  if(!focused&&open&&open.ref===it)a.classList.add('sel');
   const hd=el('button','handle','≡');hd.type='button';hd.setAttribute('aria-label','Перетащить «'+it[1]+'»');
-  attachDrag(hd,a,'.row',g.items);
+  attachDrag(hd,a,'.row',focused?data.pinned:g.items);
   a.append(hd);
  }else if(url){a.href=url}
  const em=el('span','emoji',it[0]);em.setAttribute('aria-hidden','true');
  a.append(em,el('span','name',it[1]||'(без названия)'));
  if(editing){
-  a.onclick=e=>{if(e.target.closest('.handle'))return;open=(open&&open.ref===it)?null:{kind:'item',ref:it};render()};
-  const pen=el('span','chev','✎');pen.setAttribute('aria-hidden','true');a.append(pen);
+  if(!focused){
+   a.onclick=e=>{if(e.target.closest('.handle,.pin-btn'))return;open=(open&&open.ref===it)?null:{kind:'item',ref:it};render()};
+   const pen=el('span','chev','✎');pen.setAttribute('aria-hidden','true');a.append(pen);
+  }
+  a.append(pinButton(it));
  }else if(url){a.insertAdjacentHTML('beforeend',arrowSvg)}
  else a.setAttribute('aria-disabled','true');
  return a;
+}
+
+function pinButton(it){
+ const pinned=data.pinned.includes(it[3]);
+ const b=el('button','btn pin-btn',pinned?'★':'☆');
+ b.type='button';b.disabled=!it[3];
+ b.setAttribute('aria-label',(pinned?'Открепить «':'Закрепить «')+(it[1]||'без названия')+'»');
+ b.setAttribute('aria-pressed',String(pinned));
+ b.title=pinned?'Открепить':'Закрепить';
+ b.onclick=e=>{e.stopPropagation();togglePin(it)};
+ return b;
+}
+
+function togglePin(it){
+ const i=data.pinned.indexOf(it[3]);
+ if(i<0)data.pinned.push(it[3]);
+ else data.pinned.splice(i,1);
+ setDirty();render();
 }
 
 function rowEditor(it,g){
@@ -231,7 +281,11 @@ function rowEditor(it,g){
  const l1=el('div','line');
  l1.append(field(it[0],'💬','Иконка чата','icon-input',v=>it[0]=v),field(it[1],'Название','Название чата',null,v=>it[1]=v));
  const l2=el('div','line');
- const u=field(it[3],'https://chatgpt.com/c/…','Ссылка на чат',null,v=>it[3]=v);u.type='url';l2.append(u);
+ const u=field(it[3],'https://chatgpt.com/c/…','Ссылка на чат',null,v=>{
+  const i=data.pinned.indexOf(it[3]);
+  if(i>=0)data.pinned[i]=v;
+  it[3]=v;
+ });u.type='url';l2.append(u);
  const l3=el('div','line');
  const sel=el('select');sel.setAttribute('aria-label','Переместить в группу');
  for(const gg of data.groups){const o=el('option',null,gg.icon+' '+(gg.name||'(группа)'));o.value=gg.id;o.selected=gg===g;sel.append(o)}
@@ -242,7 +296,7 @@ function rowEditor(it,g){
   setDirty();render();
  };
  l3.append(sel,
-  btn('🗑','Удалить чат из меню',()=>{if(!confirm('Убрать «'+(it[1]||'без названия')+'» из Компаса? Сам чат в ChatGPT не удалится.'))return;g.items.splice(g.items.indexOf(it),1);open=null;setDirty();render()},'btn-del'),
+  btn('🗑','Удалить чат из меню',()=>{if(!confirm('Убрать «'+(it[1]||'без названия')+'» из Компаса? Сам чат в ChatGPT не удалится.'))return;g.items.splice(g.items.indexOf(it),1);data.pinned=data.pinned.filter(url=>url!==it[3]);open=null;setDirty();render()},'btn-del'),
   btn('Готово','Свернуть редактор чата',()=>{open=null;render()}),
  );
  p.append(l1,l2,l3);
@@ -311,6 +365,7 @@ $('#save').onclick=async()=>{
  const payload={
   projects:data.projects.map(p=>p.map(s=>s.trim())),
   groups:data.groups.map(g=>({id:g.id,name:g.name.trim(),icon:g.icon.trim(),items:g.items.map(it=>it.map(s=>s.trim()))})),
+  pinned:data.pinned.map(url=>url.trim()),
  };
  const saveBtn=$('#save');saveBtn.disabled=true;setStatus('Сохранение…');
  try{
@@ -318,7 +373,7 @@ $('#save').onclick=async()=>{
   const body=await res.json().catch(()=>({}));
   if(!res.ok)throw Error(body.error||'Ошибка сохранения ('+res.status+')');
   sha=body.sha||sha;
-  data={projects:payload.projects,groups:payload.groups};
+  data={projects:payload.projects,groups:payload.groups,pinned:payload.pinned};
   pristine=JSON.stringify(data);
   dirty=false;open=null;editing=false;
   render();
@@ -333,12 +388,12 @@ $('#save').onclick=async()=>{
  }finally{saveBtn.disabled=false}
 };
 
-const isData=d=>d&&Array.isArray(d.projects)&&Array.isArray(d.groups);
+const isData=d=>d&&Array.isArray(d.projects)&&Array.isArray(d.groups)&&(d.pinned===undefined||(Array.isArray(d.pinned)&&d.pinned.every(url=>typeof url==='string')));
 fetch('api/load',{cache:'no-store'})
  .then(async r=>{const b=await r.json().catch(()=>({}));if(!r.ok||!isData(b.data))throw Error(b.error||'');return b})
  .then(b=>{
   sha=b.sha;
-  data={projects:b.data.projects.map(p=>[...p]),groups:b.data.groups.map(g=>({id:g.id,name:g.name,icon:g.icon,items:g.items.map(it=>[...it])}))};
+  data={projects:b.data.projects.map(p=>[...p]),groups:b.data.groups.map(g=>({id:g.id,name:g.name,icon:g.icon,items:g.items.map(it=>[...it])})),pinned:b.data.pinned?[...b.data.pinned]:[]};
   pristine=JSON.stringify(data);
   render();
  })
