@@ -36,12 +36,12 @@ body.editing .edit-btn{display:none}
 .row{display:flex;align-items:center;gap:10px;min-height:44px;padding:4px 12px;text-decoration:none;color:var(--ink);-webkit-tap-highlight-color:transparent}
 .row+.row,.panel.in-list+.row,.row+.panel.in-list{border-top:1px solid var(--line)}
 .row:active{background:var(--bg)}
-.row.editable{cursor:pointer;padding-left:4px;flex-wrap:wrap;touch-action:pan-y}
+.row.editable{cursor:pointer;padding-left:4px;flex-wrap:wrap;touch-action:none}
 .row.editable .name{flex:1 1 120px}
 .row.sel{background:var(--bg)}
 .row.dragging{opacity:.6;background:var(--lime)}
 .group.dragging{opacity:.6}
-.handle{flex:none;width:40px;min-height:44px;border:none;background:none;color:var(--muted);font-size:17px;touch-action:pan-y;cursor:grab}
+.handle{flex:none;width:40px;min-height:44px;border:none;background:none;color:var(--muted);font-size:17px;touch-action:none;cursor:grab}
 .drag-placeholder{display:block;min-height:44px;background:var(--lime);border:2px dashed var(--active);border-radius:8px;opacity:.8}
 .empty-list{padding:10px 12px;color:var(--muted);font-size:12px}
 .emoji{font-size:19px;flex:none;width:24px;text-align:center}
@@ -532,7 +532,7 @@ function attachDrag(handle,item,selector,items,model){
  if(item.matches('.row')){
   const key=handle.dataset.focusKey;
   const sourceItems=items;
-  let timer=0,active=false,done=false,placeholder=null,lastX=0,lastY=0,scrollTimer=0,canStart=false,pointerId=null;
+  let timer=0,active=false,done=false,placeholder=null,lastX=0,lastY=0,scrollTimer=0,canStart=false,pointerId=null,scrolling=false;
   const rows=list=>[...list.children].filter(x=>x.matches('.row')&&x!==item);
   const lists=()=>[...document.querySelectorAll('.drop-zone')].filter(list=>!list.hidden&&!list.closest('.archive-group'));
   const listAt=(x,y)=>{const hit=document.elementFromPoint(x,y);const list=hit?.closest('.drop-zone');return list&&lists().includes(list)?list:null};
@@ -587,7 +587,7 @@ function attachDrag(handle,item,selector,items,model){
     const dx=e.clientX-item._dragX,dy=e.clientY-item._dragY;
     if(e.pointerType==='touch'&&!canStart){
      if(Math.abs(dy)>Math.abs(dx)&&Math.abs(dy)>=6){
-      finish(true);
+      scrolling=true;item._dragY=e.clientY;scrollBy(0,-dy);
       return;
      }
      return;
@@ -597,6 +597,7 @@ function attachDrag(handle,item,selector,items,model){
    }
    if(saving)return;
    if(active&&e.pointerType==='touch')e.preventDefault();
+   if(scrolling&&e.pointerType==='touch'){const dy=e.clientY-item._dragY;item._dragY=e.clientY;scrollBy(0,-dy);return}
    const list=listAt(e.clientX,e.clientY);
    if(!list)return;
    let ref=null;
@@ -664,7 +665,7 @@ function attachDrag(handle,item,selector,items,model){
  handle.onpointerdown=e=>{
   if(saving||e.button!==0||activeDragCancel)return;
   const box=item.parentElement,from=[...box.children].filter(x=>x.matches(selector)).indexOf(item);
-  let active=false,done=false,placeholder=null,lastX=e.clientX,lastY=e.clientY,scrollTimer=0,pointerId=e.pointerId,validDrop=false,canStart=e.pointerType!=='touch',holdTimer=0;
+  let active=false,done=false,placeholder=null,lastX=e.clientX,lastY=e.clientY,touchY=e.clientY,scrollTimer=0,pointerId=e.pointerId,validDrop=false,canStart=e.pointerType!=='touch',holdTimer=0,scrolling=false;
   const els=()=>[...box.children].filter(x=>x.matches(selector));
   const finish=cancel=>{
    if(done)return;done=true;clearInterval(scrollTimer);
@@ -694,7 +695,9 @@ function attachDrag(handle,item,selector,items,model){
    lastY=ev.clientY;
    if(!active){
     if(ev.pointerType==='touch'&&!canStart){
-     if(Math.abs(ev.clientY-e.clientY)>Math.abs(ev.clientX-e.clientX)&&Math.abs(ev.clientY-e.clientY)>=6)finish(true);
+     if(scrolling||Math.abs(ev.clientY-e.clientY)>Math.abs(ev.clientX-e.clientX)&&Math.abs(ev.clientY-e.clientY)>=6){
+      scrolling=true;const dy=ev.clientY-touchY;touchY=ev.clientY;scrollBy(0,-dy);
+     }
      return;
     }
     if(Math.hypot(ev.clientX-e.clientX,ev.clientY-e.clientY)<6)return;
