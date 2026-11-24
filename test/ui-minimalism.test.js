@@ -30,3 +30,15 @@ test('edit control is a fixed, safe-area-aware 44px control', () => {
   assert.match(page, /width:44px;height:44px/);
   assert.match(page, /editToggle.*aria-label="Редактировать список"/);
 });
+
+test('editor uses fixed cancel/save actions instead of a close FAB', () => {
+  assert.match(page, /id="cancel">Отменить/);
+  assert.match(page, /id="save">Сохранить/);
+  assert.match(page, /const tg=\$\('#editToggle'\);tg\.hidden=editing/);
+  assert.match(page, /const syncSaveButton=\(\)=>\{\$\('#save'\)\.disabled=!dirty\|\|saving;/);
+  assert.match(page, /\$\('#cancel'\)\.disabled=saving/);
+  assert.match(page, /if\(!data\|\|!editing\|\|!dirty\|\|saving\)return/);
+  assert.match(page, /if\(!editing\|\|saving\)return/);
+  assert.match(page, /if\(dirty&&!confirm\('Выйти без сохранения\? Изменения будут потеряны\.'\)\)return/);
+  assert.match(page, /\$\('#cancel'\)\.focus\(\)/);
+});
