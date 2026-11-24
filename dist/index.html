@@ -31,7 +31,8 @@ body.editing .edit-btn{display:none}
 .count{flex:none;font-weight:400;margin-left:auto;opacity:.85}
 .spacer{flex:1}
 .mini{min-width:44px;min-height:40px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--muted);font-size:13px;letter-spacing:0}
-.list{background:var(--card);border:1px solid var(--line);border-radius:14px;overflow:hidden}
+.list{background:var(--card);border:1px solid var(--line);border-radius:14px;overflow:hidden;overflow-anchor:none}
+.list.drop-zone{min-height:48px}
 .row{display:flex;align-items:center;gap:10px;min-height:44px;padding:4px 12px;text-decoration:none;color:var(--ink);-webkit-tap-highlight-color:transparent}
 .row+.row,.panel.in-list+.row,.row+.panel.in-list{border-top:1px solid var(--line)}
 .row:active{background:var(--bg)}
@@ -40,6 +41,7 @@ body.editing .edit-btn{display:none}
 .row.dragging{opacity:.6;background:var(--lime)}
 .group.dragging{opacity:.6}
 .handle{flex:none;width:40px;min-height:44px;border:none;background:none;color:var(--muted);font-size:17px;touch-action:none;cursor:grab}
+.empty-list{padding:10px 12px;color:var(--muted);font-size:12px}
 .emoji{font-size:19px;flex:none;width:24px;text-align:center}
 .name{min-width:0;flex:1;font-size:15px;line-height:1.25;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .pinned-indicator{flex:none;color:var(--active);font-size:13px;line-height:1;pointer-events:none}
@@ -75,7 +77,7 @@ select{flex:1;appearance:none;-webkit-appearance:none}
 @media(min-width:650px){.list{border-radius:16px}.group-toggle,.group h2>.handle,.group h2>.mini{min-height:30px}.archive-group .group-toggle{min-height:30px}}
 @media(prefers-color-scheme:dark){:root{--bg:#18251f;--ink:#eff1df;--muted:#a2ada2;--card:#223229;--line:#38483b;--active:#e9edb5;--onactive:#243c35;--lime:#35472a;--danger:#e2a493}}
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*{transition:none!important}}
-html{scroll-behavior:smooth}
+html{scroll-behavior:smooth;overflow-anchor:none}
 </style></head><body><main>
 <button type="button" class="edit-btn" id="editToggle" aria-label="Редактировать список" hidden>✎</button>
 <div id="editor-content">
@@ -91,6 +93,7 @@ html{scroll-behavior:smooth}
 const arrowSvg='<svg class="arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M6 18 18 6M6 6h12v12"/></svg>';
 let data=null,sha=null,pristine='',editing=false,dirty=false,saving=false,open=null,collapsedGroups=new Set(),archiveCollapsed=true;
 let resizeObserver=null;
+let renderAnchor=null,restoreFocusKey=null;
 const $=s=>document.querySelector(s);
 const el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e};
 const setDirty=()=>{dirty=true;syncSaveButton()};
@@ -133,7 +136,26 @@ addEventListener('resize',syncSavebarHeight);
 let toastTimer=0;
 function toast(t){const e=$('#toast');e.textContent=t;e.classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>e.classList.remove('show'),2200)}
 
+function rememberViewport(){
+ const visible=[...document.querySelectorAll('#focus-section .row,#groups .row')].find(row=>{
+  const r=row.getBoundingClientRect();return r.bottom>0;
+ });
+ renderAnchor=visible?{key:visible.dataset.chatUrl,offset:visible.getBoundingClientRect().top}:null;
+}
+function restoreViewport(){
+ if(renderAnchor){
+  const row=[...document.querySelectorAll('.row[data-chat-url]')].find(e=>e.dataset.chatUrl===renderAnchor.key);
+  if(row)scrollBy(0,row.getBoundingClientRect().top-renderAnchor.offset);
+ }
+ if(restoreFocusKey){
+  const target=[...document.querySelectorAll('[data-focus-key]')].find(e=>e.dataset.focusKey===restoreFocusKey);
+  if(target){try{target.focus({preventScroll:true})}catch{target.focus()}}
+  restoreFocusKey=null;
+ }
+ renderAnchor=null;
+}
 function render(){
+ rememberViewport();
  document.body.classList.toggle('editing',editing);
  const tg=$('#editToggle');tg.hidden=editing;tg.textContent='✎';
  tg.setAttribute('aria-label',editing?'Закрыть редактор':'Редактировать список');
@@ -141,6 +163,7 @@ function render(){
  syncSaveButton();
  if(editing)$('#toast').classList.remove('show');
  renderFocus();renderGroups();
+ restoreViewport();
 }
 
 function findChat(url){
@@ -159,6 +182,8 @@ function renderFocus(){
  const h=el('h2','sr-only','В фокусе');h.id='focus-label';
  section.append(h);
  const list=el('div','list');
+ list.dataset.groupId='pinned';
+ if(editing)list.classList.add('drop-zone');
  for(const url of data.pinned){
   const chat=findChat(url);
   if(chat)list.append(rowEl(chat.it,chat.g,true));
@@ -169,11 +194,14 @@ function renderFocus(){
 function renderGroups(){
  const root=$('#groups');root.textContent='';
  data.groups.forEach((g,gi)=>{
+  if(!editing&&!g.items.length)return;
   const collapsed=!editing&&collapsedGroups.has(g.id);
   const section=el('section','group'+(collapsed?' collapsed':''));section.id=g.id;
   const h=el('h2');
   if(editing){
    const hd=el('button','handle','≡');hd.type='button';hd.setAttribute('aria-label','Перетащить группу '+g.name);
+   hd.dataset.focusKey='group:'+g.id;
+   hd.setAttribute('aria-keyshortcuts','ArrowUp ArrowDown Home End');
    attachDrag(hd,section,'.group:not(.archive-group)',data.groups);
    h.append(hd);
   }
@@ -213,12 +241,15 @@ function renderGroups(){
   section.append(h);
   if(editing&&open&&open.ref===g)section.append(groupEditor(g,gi));
   const list=el('div','list');
+  list.dataset.groupId=g.id;
+  if(editing)list.classList.add('drop-zone');
   for(const it of g.items){
    list.append(rowEl(it,g));
    if(editing&&open&&open.ref===it)list.append(rowEditor(it,g));
   }
   list.id=listId;
-  list.hidden=!g.items.length||collapsed;
+  if(!g.items.length&&editing)list.append(el('div','empty-list','Пока нет чатов — добавьте первый ниже.'));
+  list.hidden=collapsed;
   section.append(list);
   if(editing){
    const add=el('button','add-line','＋ Чат');add.type='button';add.setAttribute('aria-label','Добавить чат в группу '+g.name);
@@ -348,24 +379,41 @@ function saveCollapsedGroups(){
  GroupCollapseState.save(data.groups.map(g=>g.id),collapsedGroups);
 }
 
+function quickArchive(g,it){
+ ArchiveOperations.archiveItem(data,g,it,new Date().toISOString());
+ open=null;setDirty();render();
+}
+function quickDelete(g,it){
+ if(!confirm('Убрать «'+(it[1]||'без названия')+'» из Компаса? Сам чат в ChatGPT не удалится.'))return;
+ g.items.splice(g.items.indexOf(it),1);
+ data.pinned=data.pinned.filter(url=>url!==it[3]);
+ open=null;setDirty();render();
+}
+
 function rowEl(it,g,focused=false){
  const url=it[3];
  const a=el(editing?'div':(url?'a':'div'),'row'+(!editing&&!url?' disabled':''));
  if(editing){
   a.classList.add('editable');
+  a.dataset.chatUrl=it[3]||'new-chat';
   if(!focused&&open&&open.ref===it)a.classList.add('sel');
-  const hd=el('button','handle','≡');hd.type='button';hd.setAttribute('aria-label','Перетащить «'+it[1]+'»');
-  attachDrag(hd,a,'.row',focused?data.pinned:g.items);
+  const hd=el('button','handle','≡');hd.type='button';hd.setAttribute('aria-label','Перетащить «'+it[1]+'»');hd.title='Стрелки ↑↓ также меняют порядок';
+  hd.dataset.focusKey='chat:'+((it[3]||it[1]||'new').replace(/[^a-z0-9]+/gi,'-'));
+  hd.setAttribute('aria-keyshortcuts','ArrowUp ArrowDown Home End');
+  attachDrag(hd,a,'.row',focused?data.pinned:g.items,focused?url:it);
   a.append(hd);
  }else if(url){a.href=url}
  const em=el('span','emoji',it[0]);em.setAttribute('aria-hidden','true');
  a.append(em,el('span','name',it[1]||'(без названия)'));
  if(editing){
   if(!focused){
-   a.onclick=e=>{if(e.target.closest('.handle,.pin-btn'))return;open=(open&&open.ref===it)?null:{kind:'item',ref:it};render()};
+   a.onclick=e=>{if(a._dragMoved){a._dragMoved=false;return}if(e.target.closest('.handle,.pin-btn,.quick-action'))return;open=(open&&open.ref===it)?null:{kind:'item',ref:it};render()};
    const pen=el('span','chev','✎');pen.setAttribute('aria-hidden','true');a.append(pen);
   }
   a.append(pinButton(it));
+  const archive=btn('📦','В архив «'+(it[1]||'без названия')+'»',e=>{e.stopPropagation();quickArchive(g,it)},'quick-action');
+  const remove=btn('🗑','Удалить «'+(it[1]||'без названия')+'» из меню',e=>{e.stopPropagation();quickDelete(g,it)},'btn-del quick-action');
+  a.append(archive,remove);
  }else if(url){
   if(data.pinned.includes(url)&&!focused){
    const marker=el('span','pinned-indicator','★');marker.setAttribute('role','img');marker.setAttribute('aria-label','Закреплено');a.append(marker);
@@ -382,6 +430,7 @@ function pinButton(it){
  b.type='button';b.disabled=!it[3];
  b.setAttribute('aria-label',(pinned?'Открепить «':'Закрепить «')+(it[1]||'без названия')+'»');
  b.setAttribute('aria-pressed',String(pinned));
+ b.dataset.focusKey='pin:'+((it[3]||it[1]||'new').replace(/[^a-z0-9]+/gi,'-'));
  b.title=pinned?'Открепить':'Закрепить';
  b.onclick=e=>{e.stopPropagation();togglePin(it)};
  return b;
@@ -389,6 +438,9 @@ function pinButton(it){
 
 function togglePin(it){
  if(saving)return;
+ const current=[...document.querySelectorAll('.row[data-chat-url]')].find(row=>row.dataset.chatUrl===it[3]);
+ if(current)renderAnchor={key:current.dataset.chatUrl,offset:current.getBoundingClientRect().top};
+ restoreFocusKey='pin:'+((it[3]||it[1]||'new').replace(/[^a-z0-9]+/gi,'-'));
  const i=data.pinned.indexOf(it[3]);
  if(i<0)data.pinned.push(it[3]);
  else data.pinned.splice(i,1);
@@ -414,7 +466,15 @@ function rowEditor(it,g){
   g.items.splice(g.items.indexOf(it),1);to.items.push(it);
   setDirty();render();
  };
+ const move=(delta)=>{
+  const i=g.items.indexOf(it),to=i+delta;
+  if(i<0||to<0||to>=g.items.length)return;
+  [g.items[i],g.items[to]]=[g.items[to],g.items[i]];
+  setDirty();restoreFocusKey='chat:'+((it[3]||it[1]||'new').replace(/[^a-z0-9]+/gi,'-'));render();
+ };
  l3.append(sel,
+  btn('↑','Переместить чат выше',()=>move(-1),null,g.items.indexOf(it)===0),
+  btn('↓','Переместить чат ниже',()=>move(1),null,g.items.indexOf(it)===g.items.length-1),
   btn('В архив','Переместить чат в архив',()=>{
    ArchiveOperations.archiveItem(data,g,it,new Date().toISOString());
    open=null;setDirty();render();
@@ -445,36 +505,159 @@ function groupEditor(g,gi){
 // Перетаскивание на нативных pointer events: строки внутри группы и целые
 // группы по странице; порядок фиксируется в состоянии на отпускании.
 // Межгрупповой перенос чата — через select «Переместить».
-function attachDrag(handle,item,selector,items){
+function attachDrag(handle,item,selector,items,model){
+ if(item.matches('.row')){
+  const key=handle.dataset.focusKey;
+  const sourceItems=items;
+  let timer=0,active=false,done=false,placeholder=null,lastY=0,scrollTimer=0,canStart=false;
+  const rows=list=>[...list.children].filter(x=>x.matches('.row')&&x!==item);
+  const lists=()=>[...document.querySelectorAll('.drop-zone')].filter(list=>!list.hidden);
+  const listAt=y=>lists().find(list=>{const r=list.getBoundingClientRect();return y>=r.top&&y<=r.bottom});
+  const finish=cancel=>{
+   if(done)return;
+   done=true;clearTimeout(timer);clearInterval(scrollTimer);
+   document.removeEventListener('pointermove',move);
+   document.removeEventListener('pointerup',pointerUp);
+   document.removeEventListener('pointercancel',cancelDrag);
+   document.removeEventListener('keydown',escape);
+   const targetList=placeholder&&placeholder.parentElement;
+   let targetIndex=0;
+   if(placeholder)for(const child of targetList.children){
+    if(child===placeholder)break;
+    if(child.matches('.row')&&child!==item)targetIndex++;
+   }
+   if(placeholder)placeholder.remove();
+   item.style.display='';
+   item.onlostpointercapture=null;
+   item.classList.remove('dragging');
+   if(!active)return;
+   if(cancel||saving){render();return}
+   const targetId=targetList&&targetList.dataset.groupId;
+   const targetItems=targetId==='pinned'?data.pinned:data.groups.find(g=>g.id===targetId)?.items;
+   if(!targetItems){render();return}
+   const from=sourceItems.indexOf(model);
+   if(from>-1){
+    sourceItems.splice(from,1);
+    const index=Math.max(0,Math.min(targetIndex,targetItems.length));
+    targetItems.splice(index,0,model);
+    setDirty();
+   }
+   restoreFocusKey=key;render();
+  };
+  const escape=e=>{if(e.key==='Escape'){e.preventDefault();finish(true)}};
+  const cancelDrag=()=>finish(true);
+  const scrollStep=()=>{if(!active)return;scrollBy(0,lastY<110?-10:lastY>innerHeight-110?10:0)};
+  const move=e=>{
+   lastY=e.clientY;
+   if(!active){
+    const dx=e.clientX-item._dragX,dy=e.clientY-item._dragY;
+    if(e.pointerType==='touch'&&!canStart){
+     if(Math.abs(dy)>Math.abs(dx)&&Math.abs(dy)>=6){
+      finish(true);
+      return;
+     }
+     return;
+    }
+    if(Math.hypot(dx,dy)<6)return;
+    begin();
+   }
+   if(saving)return;
+   const list=listAt(e.clientY);
+   if(!list)return;
+   let ref=null;
+   for(const row of rows(list)){const r=row.getBoundingClientRect();if(e.clientY<r.top+r.height/2){ref=row;break}}
+   if(ref)list.insertBefore(placeholder,ref);else list.append(placeholder);
+  };
+  const begin=()=>{
+   if(active||done)return;
+   active=true;clearTimeout(timer);
+   item._dragMoved=true;
+   placeholder=el('div','row drag-placeholder');
+   placeholder.style.height=item.getBoundingClientRect().height+'px';
+   placeholder.setAttribute('aria-hidden','true');
+   item.style.display='none';item.classList.add('dragging');
+   item.parentElement.insertBefore(placeholder,item.nextSibling);
+   document.addEventListener('keydown',escape);
+   scrollTimer=setInterval(scrollStep,50);
+  };
+  const pointerUp=()=>finish(false);
+  handle.onkeydown=e=>{
+   if(saving||!['ArrowUp','ArrowDown','Home','End'].includes(e.key))return;
+   e.preventDefault();
+   const box=item.parentElement,els=[...box.children].filter(x=>x.matches(selector));
+   const from=els.indexOf(item);
+   if(from<0)return;
+   const to=e.key==='Home'?0:e.key==='End'?els.length-1:from+(e.key==='ArrowUp'?-1:1);
+   if(to<0||to>=items.length||to===from)return;
+   const [m]=items.splice(from,1);items.splice(to,0,m);setDirty();
+   restoreFocusKey=key;render();
+  };
+  item.onpointerdown=e=>{
+   if(saving||e.button!==0)return;
+   const control=e.target.closest('button,input,select,a,.panel');
+   if(control&&!control.classList.contains('handle'))return;
+   item._dragX=e.clientX;item._dragY=e.clientY;lastY=e.clientY;done=false;
+   canStart=e.pointerType!=='touch';
+   timer=e.pointerType==='touch'?setTimeout(()=>{canStart=true},180):0;
+   document.addEventListener('pointermove',move);
+   document.addEventListener('pointerup',pointerUp);
+   document.addEventListener('pointercancel',cancelDrag);
+   document.addEventListener('keydown',escape);
+   item.onlostpointercapture=cancelDrag;
+  };
+  return;
+ }
+ const key=handle.dataset.focusKey;
+ handle.onkeydown=e=>{
+  if(saving||!['ArrowUp','ArrowDown','Home','End'].includes(e.key))return;
+  e.preventDefault();
+  const box=item.parentElement,els=[...box.children].filter(x=>x.matches(selector));
+  const from=els.indexOf(item);
+  if(from<0)return;
+  const to=e.key==='Home'?0:e.key==='End'?els.length-1:from+(e.key==='ArrowUp'?-1:1);
+  if(to<0||to>=items.length||to===from)return;
+  const [m]=items.splice(from,1);items.splice(to,0,m);setDirty();
+  restoreFocusKey=key;render();
+ };
  handle.onpointerdown=e=>{
-  if(saving)return;
+  if(saving||e.button!==0)return;
   e.preventDefault();
   const box=item.parentElement;
   for(const x of box.querySelectorAll('.panel'))x.remove();
   open=null;
   const els=()=>[...box.children].filter(x=>x.matches(selector));
   const from=els().indexOf(item);
+  let done=false;
   item.classList.add('dragging');
   try{handle.setPointerCapture(e.pointerId)}catch{}
   const mv=ev=>{
    if(saving)return;
+   if(done)return;
    const y=ev.clientY;
    if(y<110)scrollBy(0,-10);else if(y>innerHeight-110)scrollBy(0,10);
    let ref=null;
    for(const r of els()){if(r===item)continue;const rc=r.getBoundingClientRect();if(y<rc.top+rc.height/2){ref=r;break}}
    if(!ref){const arr=els(),last=arr[arr.length-1];if(last===item)return;ref=last.nextElementSibling}
-   if(ref!==item&&ref!==item.nextElementSibling)box.insertBefore(item,ref);
+   if(ref&&ref!==item&&ref!==item.nextElementSibling)box.insertBefore(item,ref);
   };
   const up=()=>{
+   if(done)return;
+   done=true;
+   document.removeEventListener('pointermove',mv);
+   document.removeEventListener('pointerup',up);
+   document.removeEventListener('pointercancel',up);
    handle.onpointermove=handle.onpointerup=handle.onpointercancel=null;
    handle.onlostpointercapture=null;
    item.classList.remove('dragging');
    if(saving){render();return}
    const to=els().indexOf(item);
    if(to>-1&&to!==from){const [m]=items.splice(from,1);items.splice(to,0,m);setDirty()}
-   render();
+   restoreFocusKey=key;render();
   };
-  handle.onpointermove=mv;handle.onpointerup=up;handle.onpointercancel=up;handle.onlostpointercapture=up;
+  document.addEventListener('pointermove',mv);
+  document.addEventListener('pointerup',up);
+  document.addEventListener('pointercancel',up);
+  handle.onpointercancel=up;handle.onlostpointercapture=up;
  };
 }
 

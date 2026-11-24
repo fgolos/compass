@@ -59,8 +59,26 @@ test('editor uses fixed cancel/save actions instead of a close FAB', () => {
   assert.match(page, /if\(reloadButton\)reloadButton\.focus\(\)/);
 });
 
-test('active drag cannot commit a reorder once saving starts', () => {
-  assert.match(page, /const mv=ev=>\{\s*if\(saving\)return;/);
-  assert.match(page, /const up=\(\)=>\{\s*handle\.onpointermove=handle\.onpointerup=handle\.onpointercancel=null;\s*handle\.onlostpointercapture=null;\s*item\.classList\.remove\('dragging'\);\s*if\(saving\)\{render\(\);return\}/);
-  assert.match(page, /handle\.onpointercancel=up;handle\.onlostpointercapture=up/);
+test('edit rows expose direct actions and stable drag cancellation', () => {
+  assert.match(page, /function quickArchive\(g,it\)/);
+  assert.match(page, /function quickDelete\(g,it\)/);
+  assert.match(page, /'quick-action'/);
+  assert.match(page, /if\(saving\)return/);
+  assert.match(page, /document\.addEventListener\('pointercancel',cancelDrag\)/);
+  assert.match(page, /document\.addEventListener\('keydown',escape\)/);
+  assert.match(page, /placeholder=el\('div','row drag-placeholder'\)/);
+  assert.match(page, /targetId==='pinned'\?data\.pinned/);
+  assert.match(page, /aria-keyshortcuts/);
+});
+
+test('view hides empty categories while edit mode keeps drop targets', () => {
+  assert.match(page, /if\(!editing&&!g\.items\.length\)return/);
+  assert.match(page, /if\(!g\.items\.length&&editing\)list\.append\(el\('div','empty-list'/);
+  assert.match(page, /list\.classList\.add\('drop-zone'\)/);
+});
+
+test('pinning anchors the source row and restores its focused action', () => {
+  assert.match(page, /renderAnchor=\{key:current\.dataset\.chatUrl,offset:current\.getBoundingClientRect\(\)\.top\}/);
+  assert.match(page, /focus\(\{preventScroll:true\}\)/);
+  assert.match(page, /overflow-anchor:none/);
 });
