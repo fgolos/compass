@@ -67,7 +67,6 @@ test('edit rows expose direct actions and stable drag cancellation', () => {
   assert.match(page, /document\.addEventListener\('pointercancel',cancelDrag\)/);
   assert.match(page, /document\.addEventListener\('keydown',escape\)/);
   assert.match(page, /placeholder=el\('div','row drag-placeholder'\)/);
-  assert.match(page, /targetId==='pinned'\?data\.pinned/);
   assert.match(page, /aria-keyshortcuts/);
   assert.match(page, /function archiveRowEl\(entry\)/);
   assert.match(page, /Восстановить карточку/);
@@ -81,7 +80,7 @@ test('view hides empty categories while edit mode keeps drop targets', () => {
 });
 
 test('pinning anchors the source row and restores its focused action', () => {
-  assert.match(page, /renderAnchor=\{key:current\.dataset\.chatUrl,offset:current\.getBoundingClientRect\(\)\.top\}/);
+  assert.match(page, /renderAnchor=\{key:current\.dataset\.chatUrl,scope:'groups',offset:current\.getBoundingClientRect\(\)\.top\}/);
   assert.match(page, /focus\(\{preventScroll:true\}\)/);
   assert.match(page, /overflow-anchor:none/);
   assert.match(page, /if\(renderAnchor\)return/);
@@ -89,9 +88,9 @@ test('pinning anchors the source row and restores its focused action', () => {
 });
 
 test('drag sessions reject invalid targets and preserve exact list kinds', () => {
-  assert.match(page, /const listAt=\(x,y\)=>lists\(\)\.find/);
+  assert.match(page, /const listAt=\(x,y\)=>\{const hit=document\.elementFromPoint/);
   assert.match(page, /targetList\?\.dataset\.dropKind==='pinned'/);
-  assert.match(page, /if\(active&&!listAt\(e\.clientX,e\.clientY\)\)return finish\(true\)/);
+  assert.match(page, /if\(active\)\{if\(!listAt\(e\.clientX,e\.clientY\)\)return finish\(true\);move\(e\)\}/);
   assert.match(page, /if\(delta\)\{scrollBy\(\{top:delta,behavior:'auto'\}\);requestAnimationFrame\(\(\)=>move/);
   assert.match(page, /const header=item\.querySelector\('h2'\)/);
 });
