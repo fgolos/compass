@@ -130,6 +130,13 @@ function checkEntry(entry, size, links, where) {
   }
   if (!entry[0].trim() || !entry[1].trim()) throw httpError(422, `Нужны иконка и название (${where})`);
   const raw = entry[entry.length - 1];
+  checkUrl(raw, where);
+  if (links.has(raw)) throw httpError(422, `Дубликат ссылки: ${raw}`);
+  links.add(raw);
+  return [...entry];
+}
+
+function checkUrl(raw, where) {
   let url;
   try {
     url = new URL(raw);
@@ -139,9 +146,6 @@ function checkEntry(entry, size, links, where) {
   if (url.protocol !== 'https:' || !url.hostname || url.username || url.password) {
     throw httpError(422, `Ссылка должна быть HTTPS без логина и пароля (${where})`);
   }
-  if (links.has(raw)) throw httpError(422, `Дубликат ссылки: ${raw}`);
-  links.add(raw);
-  return [...entry];
 }
 
 function validateData(data) {
@@ -149,8 +153,11 @@ function validateData(data) {
   if (!Array.isArray(data.projects) || !Array.isArray(data.groups)) {
     throw httpError(422, 'Нужны массивы projects и groups');
   }
+  const pinnedInput = data.pinned === undefined ? [] : data.pinned;
+  if (!Array.isArray(pinnedInput)) throw httpError(422, 'pinned должен быть массивом ссылок на чаты');
   const links = new Set();
   const ids = new Set();
+  const chatLinks = new Set();
   const projects = data.projects.map((p, i) => checkEntry(p, 3, links, `проект ${i + 1}`));
   const groups = data.groups.map((g, i) => {
     if (!g || typeof g !== 'object' || Array.isArray(g)) throw httpError(422, `Неверная группа ${i + 1}`);
@@ -163,14 +170,28 @@ function validateData(data) {
     if (typeof name !== 'string' || !name.trim()) throw httpError(422, `Нужно название группы (${id})`);
     if (typeof icon !== 'string' || !icon.trim()) throw httpError(422, `Нужна иконка группы (${id})`);
     if (!Array.isArray(items)) throw httpError(422, `items должен быть массивом (${id})`);
+    const checkedItems = items.map((it, j) => {
+      const checked = checkEntry(it, 4, links, `${id}, карточка ${j + 1}`);
+      chatLinks.add(checked[3]);
+      return checked;
+    });
     return {
       id,
       name,
       icon,
-      items: items.map((it, j) => checkEntry(it, 4, links, `${id}, карточка ${j + 1}`)),
+      items: checkedItems,
     };
   });
-  return { projects, groups };
+  const seenPins = new Set();
+  const pinned = pinnedInput.map((raw, i) => {
+    if (typeof raw !== 'string') throw httpError(422, `Неверная ссылка в pinned (${i + 1})`);
+    checkUrl(raw, `pinned, ссылка ${i + 1}`);
+    if (!chatLinks.has(raw)) throw httpError(422, `В pinned должна быть ссылка на существующий чат: ${raw}`);
+    if (seenPins.has(raw)) throw httpError(422, `Дубликат ссылки в pinned: ${raw}`);
+    seenPins.add(raw);
+    return raw;
+  });
+  return { projects, groups, pinned };
 }
 
 module.exports = { fetchFile, putFile, validateData, httpError };
