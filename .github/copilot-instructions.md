@@ -14,3 +14,7 @@ This is a private, mobile-first Russian ChatGPT conversation launcher. Preserve 
 - Do not add frameworks, a database, analytics or deployment infrastructure unless needed for the current request. The editor's drag-and-drop is native pointer events — keep it dependency-free.
 
 - Migration to GitHub/Vercel is complete (owner confirmed 2026-11-08). Read AGENTS.md for chat-driven content changes. The retired Sites and OneNote versions must not be used or recreated. Preserve existing Vercel access controls; follow the current deployment configuration for interface changes.
+
+## Pre-merge acceptance gate
+
+Complete code review, automated tests, and applicable manual functional and visual checks on the PR's local test environment or Vercel Preview before merge. Verify desktop/mobile, light/dark modes and actual devices where applicable; include before/after screenshots for visual changes. Preview write tests must use isolated test data (COMPASS_BRANCH pointing to a test branch); if isolation is not confirmed, do not save via Preview and use a local fixture instead. Report unverified required scenarios and obtain explicit owner approval for exceptions. Do not recommend or perform merge before owner acceptance. After production deployment, perform a smoke check only, not first-time acceptance.
