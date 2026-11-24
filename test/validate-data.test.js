@@ -77,6 +77,7 @@ test('archive rejects malformed records, invalid timestamps, and duplicate links
     { ...valid, position: 1.5 },
     { ...valid, archivedAt: '2026-02-30T12:30:11.560Z' },
     { ...valid, archivedAt: '2026-11-24T12:30:11Z' },
+    { ...valid, archivedAt: '0000-01-01T00:00:00.000Z' },
     { ...valid, item: ['💬', 'Archived chat', '', chatUrl] },
   ];
   for (const entry of invalidRecords) {
@@ -88,8 +89,18 @@ test('archive rejects malformed records, invalid timestamps, and duplicate links
   }), { status: 422 }, 'archive links must be globally unique');
   assert.throws(() => validateData({
     ...baseData(),
+    archive: [valid, {
+      ...valid,
+      item: ['💬', 'Another archived chat', '', 'https://chatgpt.com/c/another-archived'],
+    }],
+  }), { status: 422 }, 'positions must be unique within a source group');
+  assert.throws(() => validateData({
+    ...baseData(),
     archive: [{ ...valid, item: [...valid.item.slice(0, 3), projectUrl] }],
   }), { status: 422 }, 'archive links must not duplicate project links');
+  for (const archivedAt of ['0001-01-01T00:00:00.000Z', '9999-12-31T23:59:59.999Z']) {
+    assert.equal(validateData({ ...baseData(), archive: [{ ...valid, archivedAt }] }).archive[0].archivedAt, archivedAt);
+  }
 });
 
 test('pinned rejects archived chat URLs', () => {

@@ -103,11 +103,11 @@ addEventListener('beforeunload',e=>{if(dirty){e.preventDefault();e.returnValue='
 
 // Транслитерация для стабильных ID новых групп; существующие ID не меняются.
 const TR={'а':'a','б':'b','в':'v','г':'g','д':'d','е':'e','ё':'e','ж':'zh','з':'z','и':'i','й':'i','к':'k','л':'l','м':'m','н':'n','о':'o','п':'p','р':'r','с':'s','т':'t','у':'u','ф':'f','х':'h','ц':'c','ч':'ch','ш':'sh','щ':'sch','ъ':'','ы':'y','ь':'','э':'e','ю':'yu','я':'ya'};
-function newGroupId(name){
+function newGroupId(name,usedIds){
  let s=[...String(name).toLowerCase()].map(ch=>TR[ch]!==undefined?TR[ch]:ch).join('');
  s=s.replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'');
  if(!s||!/^[a-z]/.test(s))s='g'+(s?'-'+s:'roup');
- const ids=new Set([...data.groups.map(g=>g.id),...data.archive.map(entry=>entry.groupId)]);
+ const ids=new Set(usedIds||[...data.groups.map(g=>g.id),...data.archive.map(entry=>entry.groupId)]);
  let id=s,n=2;
  while(id==='all'||ids.has(id))id=s+'-'+n++;
  return id;
@@ -227,7 +227,7 @@ function renderGroups(){
   const h=el('h2');
   if(editing){
    const hd=el('button','handle','≡');hd.type='button';hd.setAttribute('aria-label','Перетащить группу '+g.name);
-   attachDrag(hd,section,'.group',data.groups);
+   attachDrag(hd,section,'.group:not(.archive-group)',data.groups);
    h.append(hd);
   }
   const toggle=el('button','group-toggle');
@@ -299,6 +299,7 @@ function renderArchive(root){
  const h=el('h2');
  const toggle=el('button','group-toggle');
  toggle.type='button';
+ toggle.disabled=editing;
  const listId=GroupCollapseState.archiveListId(data.groups.map(g=>g.id));
  const collapsed=!editing&&archiveCollapsed;
  toggle.setAttribute('aria-expanded',String(!collapsed));
@@ -531,13 +532,22 @@ $('#editToggle').onclick=()=>{
 };
 
 $('#save').onclick=async()=>{
- for(const g of data.groups)if(g.isNew)g.id=newGroupId(g.name||'group');
+ const newIds=new Set(data.groups.filter(g=>g.isNew).map(g=>g.id));
+ const usedIds=new Set([
+  ...data.groups.filter(g=>!g.isNew).map(g=>g.id),
+  ...data.archive.map(entry=>entry.groupId).filter(id=>!newIds.has(id)),
+ ]);
+ const groupIds=new Map();
+ for(const g of data.groups){
+  const id=g.isNew?newGroupId(g.name||'group',usedIds):g.id;
+  groupIds.set(g.id,id);usedIds.add(id);
+ }
  const payload={
   projects:data.projects.map(p=>p.map(s=>s.trim())),
-  groups:data.groups.map(g=>({id:g.id,name:g.name.trim(),icon:g.icon.trim(),items:g.items.map(it=>it.map(s=>s.trim()))})),
+  groups:data.groups.map(g=>({id:groupIds.get(g.id),name:g.name.trim(),icon:g.icon.trim(),items:g.items.map(it=>it.map(s=>s.trim()))})),
   pinned:data.pinned.map(url=>url.trim()),
-  archive:data.archive.map(entry=>({
-   item:[...entry.item],
+  archive:ArchiveOperations.remapArchiveGroupIds(data.archive,groupIds).map(entry=>({
+   item:entry.item,
    groupId:entry.groupId,
    groupName:entry.groupName,
    position:entry.position,

@@ -184,6 +184,7 @@ function validateData(data) {
   });
   const archiveInput = data.archive === undefined ? [] : data.archive;
   if (!Array.isArray(archiveInput)) throw httpError(422, 'archive должен быть массивом архивных карточек');
+  const archivePositions = new Set();
   const archive = archiveInput.map((entry, i) => {
     const where = `архив, карточка ${i + 1}`;
     if (!entry || typeof entry !== 'object' || Array.isArray(entry)) {
@@ -203,8 +204,13 @@ function validateData(data) {
     if (!Number.isSafeInteger(entry.position) || entry.position < 0) {
       throw httpError(422, `Позиция должна быть неотрицательным целым числом (${where})`);
     }
+    const positionKey = JSON.stringify([entry.groupId, entry.position]);
+    if (archivePositions.has(positionKey)) {
+      throw httpError(422, `Повторная позиция исходной группы (${where})`);
+    }
+    archivePositions.add(positionKey);
     if (typeof entry.archivedAt !== 'string' ||
-        !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(entry.archivedAt) ||
+        !/^(?!0000)\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(entry.archivedAt) ||
         !Number.isFinite(Date.parse(entry.archivedAt)) ||
         new Date(entry.archivedAt).toISOString() !== entry.archivedAt) {
       throw httpError(422, `archivedAt должен быть датой UTC в формате YYYY-MM-DDTHH:mm:ss.sssZ (${where})`);

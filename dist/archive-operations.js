@@ -4,13 +4,19 @@
   function archiveItem(data, group, item, archivedAt) {
     const activePosition = group.items.indexOf(item);
     if (activePosition < 0) return null;
-    const archivedBefore = data.archive.filter((entry) =>
-      entry.groupId === group.id && entry.position <= activePosition).length;
+    let position = activePosition;
+    const archivedPositions = data.archive
+      .filter((entry) => entry.groupId === group.id)
+      .map((entry) => entry.position)
+      .sort((a, b) => a - b);
+    for (const archivedPosition of archivedPositions) {
+      if (archivedPosition <= position) position++;
+    }
     const entry = {
       item,
       groupId: group.id,
       groupName: group.name,
-      position: activePosition + archivedBefore,
+      position,
       archivedAt,
     };
     group.items.splice(activePosition, 1);
@@ -45,7 +51,15 @@
     return true;
   }
 
-  const api = { archiveItem, restoreItem, deleteArchivedItem };
+  function remapArchiveGroupIds(archive, groupIds) {
+    return archive.map((entry) => ({
+      ...entry,
+      item: [...entry.item],
+      groupId: groupIds.get(entry.groupId) || entry.groupId,
+    }));
+  }
+
+  const api = { archiveItem, restoreItem, deleteArchivedItem, remapArchiveGroupIds };
   root.ArchiveOperations = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(globalThis);
