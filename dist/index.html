@@ -6,8 +6,10 @@ main{padding-bottom:calc(80px + env(safe-area-inset-bottom))}
 body.editing main{padding-bottom:calc(var(--savebar-height,150px) + 16px)}
 button{font:inherit;cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
 body.editing .edit-btn{display:none}
-.edit-btn[hidden]{display:none}
-.edit-btn{position:fixed;right:max(14px,env(safe-area-inset-right));bottom:calc(14px + env(safe-area-inset-bottom));z-index:4;width:44px;height:44px;border:1px solid var(--line);border-radius:99px;display:flex;align-items:center;justify-content:center;color:var(--muted);font-size:16px;background:var(--card);box-shadow:0 3px 12px #0002}
+.view-actions{position:fixed;right:max(14px,env(safe-area-inset-right));bottom:calc(14px + env(safe-area-inset-bottom));z-index:4;display:flex;align-items:center;gap:8px}
+.view-actions[hidden],.edit-btn[hidden]{display:none}
+.edit-btn{position:static;width:44px;height:44px;border:1px solid var(--line);border-radius:99px;display:flex;align-items:center;justify-content:center;color:var(--muted);font-size:16px;background:var(--card);box-shadow:0 3px 12px #0002}
+.collapse-all-icon{width:20px;height:20px;flex:none}
 .sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
 .group{margin:4px 0 8px}
 .focus-group{margin:4px 0 16px}
@@ -36,7 +38,7 @@ body.editing .group-name{white-space:normal;overflow-wrap:anywhere;overflow:visi
 .list{background:var(--card);border:1px solid var(--line);border-radius:14px;overflow:hidden;overflow-anchor:none}
 .list.drop-zone{min-height:48px}
 .row{display:flex;align-items:center;gap:10px;min-height:44px;padding:4px 12px;text-decoration:none;color:var(--ink);-webkit-tap-highlight-color:transparent}
-.row+.row,.panel.in-list+.row,.row+.panel.in-list{border-top:1px solid var(--line)}
+.row+.row:not(.drag-placeholder),.panel.in-list+.row:not(.drag-placeholder),.row+.panel.in-list{border-top:1px solid var(--line)}
 .row:active{background:var(--bg)}
 .row.editable{cursor:pointer;padding:4px 2px;gap:2px;touch-action:pan-y}
 .row.editable .name{flex:1 1 0}
@@ -91,7 +93,7 @@ select{flex:1;appearance:none;-webkit-appearance:none}
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*{transition:none!important}}
 html{scroll-behavior:smooth;overflow-anchor:none}
 </style></head><body><main>
-<button type="button" class="edit-btn" id="editToggle" aria-label="Редактировать список" title="Редактировать список" hidden>✎</button>
+<div class="view-actions" id="viewActions" hidden><button type="button" class="edit-btn collapse-all-btn" id="collapseAll" aria-label="Свернуть все категории" title="Свернуть все категории"><svg class="collapse-all-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m7 14 5-5 5 5"/><path d="m7 20 5-5 5 5"/></svg></button><button type="button" class="edit-btn" id="editToggle" aria-label="Редактировать список" title="Редактировать список" hidden>✎</button></div>
 <div id="editor-content">
 <div id="focus"></div>
 <div id="groups"><p style="font-size:12px;color:var(--muted)">Загрузка…</p></div>
@@ -191,6 +193,7 @@ function render(){
  document.body.classList.toggle('editing',editing);
  const tg=$('#editToggle');tg.hidden=editing;tg.textContent='✎';
  tg.setAttribute('aria-label',editing?'Закрыть редактор':'Редактировать список');
+ syncCollapseControl();
  $('#savebar').hidden=!editing;
  syncSaveButton();
  if(editing)$('#toast').classList.remove('show');
@@ -443,6 +446,30 @@ function archiveRowEditor(entry){
 
 function saveCollapsedGroups(){
  GroupCollapseState.save(data.groups.map(g=>g.id),collapsedGroups);
+}
+
+function syncCollapseControl(){
+ const groupIds=data?data.groups.filter(g=>g.items.length).map(g=>g.id):[];
+ const expand=groupIds.length>0&&groupIds.every(id=>collapsedGroups.has(id));
+ const label=expand?'Развернуть все категории':'Свернуть все категории';
+ const button=$('#collapseAll');
+ button.setAttribute('aria-label',label);
+ button.title=label;
+ const paths=button.querySelectorAll('path');
+ const directions=expand?['m7 4 5 5 5-5','m7 10 5 5 5-5']:['m7 14 5-5 5 5','m7 20 5-5 5 5'];
+ paths.forEach((path,index)=>path.setAttribute('d',directions[index]));
+ button.hidden=editing||groupIds.length===0;
+ $('#viewActions').hidden=editing;
+}
+
+function toggleAllGroups(){
+ const groupIds=data.groups.filter(g=>g.items.length).map(g=>g.id);
+ if(!groupIds.length)return;
+ const collapse=groupIds.some(id=>!collapsedGroups.has(id));
+ GroupCollapseState.setAll(groupIds,collapsedGroups,collapse);
+ saveCollapsedGroups();
+ render();
+ $('#collapseAll').focus({preventScroll:true});
 }
 
 function quickArchive(g,it){
@@ -774,6 +801,8 @@ function cancelEditing(){
  render();
  $('#editToggle').focus();
 }
+
+$('#collapseAll').onclick=toggleAllGroups;
 
 $('#editToggle').onclick=()=>{
  if(!data)return;

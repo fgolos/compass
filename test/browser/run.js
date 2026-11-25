@@ -24,6 +24,10 @@ const BASE = `http://127.0.0.1:${PORT}/`;
 const S = JSON.stringify;
 const u = (slug) => `https://chatgpt.com/c/test-${slug}`;
 const G = (id) => `.list[data-group-id="${id}"]`;
+const screenshotDirArg = process.argv.find((a) => a.startsWith('--screenshot-dir='));
+const screenshotDir = screenshotDirArg
+  ? path.resolve(screenshotDirArg.slice('--screenshot-dir='.length))
+  : path.join(ROOT, 'local', 'screenshots');
 
 let cdp = null;
 let server = null;
@@ -91,6 +95,38 @@ async function rowTopByName(name) {
   })()`);
 }
 
+async function assertPlaceholderBorder(label, screenshotName, expectedGroup) {
+  const result = await cdp.eval(`(()=>{
+    const placeholder=document.querySelector('.drag-placeholder');
+    if(!placeholder)return null;
+    const style=getComputedStyle(placeholder);
+    return {
+      group:placeholder.parentElement.dataset.groupId,
+      previous:placeholder.previousElementSibling?.className||'',
+      sides:['Top','Right','Bottom','Left'].map(side=>({
+        style:style['border'+side+'Style'],
+        width:parseFloat(style['border'+side+'Width']),
+      })),
+    };
+  })()`);
+  assert.ok(result, `${label}: не создан placeholder`);
+  if (expectedGroup) assert.equal(result.group, expectedGroup, `${label}: неверная целевая группа`);
+  if (screenshotName && process.argv.includes('--screenshots')) {
+    await cdp.screenshot(path.join(screenshotDir, screenshotName));
+  }
+  assert.deepEqual(result.sides, ['Top', 'Right', 'Bottom', 'Left'].map(() => ({ style: 'dashed', width: 2 })),
+    `${label}: стороны placeholder ${JSON.stringify(result.sides)}`);
+  return result;
+}
+
+async function dragToRow(sourceList, sourceIndex, targetList, targetIndex, ratio, label, screenshotName, expectedGroup) {
+  const source = await rowPart(sourceList, sourceIndex, 'name');
+  const target = await rowPart(targetList, targetIndex, 'row');
+  await cdp.mouseDrag(source.x, source.y, target.x, target.top + target.h * ratio, {
+    beforeRelease: () => assertPlaceholderBorder(label, screenshotName, expectedGroup),
+  });
+}
+
 // Прокрутить группу к верху видимой области (touch-тесты: с 5 закреплениями
 // «Работа» при 390px уходит ниже сгиба).
 async function scrollGroupToTop(id, offset = 90) {
@@ -132,6 +168,190 @@ const test = (name, a, b) => {
   const opts = typeof a === 'function' ? (b || {}) : a;
   tests.push({ name, fn, opts });
 };
+
+test('collapse all: persistence, mixed state, focus, archive and editor remain independent', async () => {
+  await cdp.eval(`localStorage.setItem('compass.collapsed-groups.v1',JSON.stringify(['rabota','pustaya']));
+    localStorage.setItem('compass.archive-collapsed.v1','false');location.reload()`);
+  await cdp.waitFor(`typeof data!=='undefined'&&data&&document.querySelector('#collapseAll')&&document.querySelector('#dom .group-toggle')`);
+  const before = await cdp.eval('JSON.stringify(data)');
+  const savesBefore = await cdp.eval(`performance.getEntriesByType('resource').filter(e=>e.name.includes('/api/save')).length`);
+  const initial = await cdp.eval(`({
+    label:document.querySelector('#collapseAll').getAttribute('aria-label'),
+    title:document.querySelector('#collapseAll').title,
+    empty:document.querySelector('#pustaya'),
+    archiveCollapsed,
+    archiveHidden:document.querySelector('.archive-group .list').hidden,
+    pinned:document.querySelectorAll('#focus .row').length,
+  })`);
+  assert.equal(initial.label, 'Свернуть все категории');
+  assert.equal(initial.title, initial.label);
+  assert.equal(initial.empty, null);
+  assert.equal(initial.archiveCollapsed, false);
+  assert.equal(initial.archiveHidden, false);
+  assert.ok(initial.pinned > 0);
+
+  await cdp.clickSelector('#collapseAll');
+  const collapsed = await cdp.eval(`({
+    focus:document.activeElement.id,
+    label:document.querySelector('#collapseAll').getAttribute('aria-label'),
+    all:[...document.querySelectorAll('#groups .group:not(.archive-group)')].every(g=>g.classList.contains('collapsed')),
+    prefs:JSON.parse(localStorage.getItem('compass.collapsed-groups.v1')),
+    archiveCollapsed,
+    archiveHidden:document.querySelector('.archive-group .list').hidden,
+    dirty,
+    data:JSON.stringify(data),
+    saves:performance.getEntriesByType('resource').filter(e=>e.name.includes('/api/save')).length,
+  })`);
+  assert.equal(collapsed.focus, 'collapseAll');
+  assert.equal(collapsed.label, 'Развернуть все категории');
+  assert.equal(collapsed.all, true);
+  assert.ok(collapsed.prefs.includes('pustaya'), 'empty-group preference was removed');
+  assert.equal(collapsed.archiveCollapsed, false);
+  assert.equal(collapsed.archiveHidden, false);
+  assert.equal(collapsed.dirty, false);
+  assert.equal(collapsed.data, before);
+  assert.equal(collapsed.saves, savesBefore);
+
+  await cdp.key(' ', 'Space', 32, ' ');
+  assert.equal(await cdp.eval(`document.querySelector('#collapseAll').getAttribute('aria-label')`), 'Свернуть все категории');
+  await cdp.eval(`document.querySelector('#dom .group-toggle').click()`);
+  assert.equal(await cdp.eval(`document.querySelector('#collapseAll').title`), 'Свернуть все категории');
+  await cdp.clickSelector('#collapseAll');
+  assert.equal(await cdp.eval(`document.querySelector('#collapseAll').title`), 'Развернуть все категории');
+
+  await cdp.eval('location.reload()');
+  await cdp.waitFor(`typeof data!=='undefined'&&data&&document.querySelector('#collapseAll')`);
+  assert.equal(await cdp.eval(`document.querySelector('#collapseAll').title`), 'Развернуть все категории');
+  assert.ok((await cdp.eval(`JSON.parse(localStorage.getItem('compass.collapsed-groups.v1'))`)).includes('pustaya'));
+  assert.equal(await cdp.eval('archiveCollapsed'), false);
+  await cdp.key('Tab', 'Tab', 9);
+  assert.equal(await cdp.eval(`document.activeElement.id`), 'collapseAll');
+  assert.equal(await cdp.eval(`document.activeElement.matches(':focus-visible')`), true);
+  await cdp.key('Enter', 'Enter', 13, '\r');
+  assert.equal(await cdp.eval(`document.querySelector('#collapseAll').title`), 'Свернуть все категории');
+  assert.equal(await cdp.eval(`document.activeElement.id`), 'collapseAll');
+  await cdp.clickSelector('#collapseAll');
+  assert.equal(await cdp.eval(`document.querySelector('#collapseAll').title`), 'Развернуть все категории');
+
+  await enterEdit();
+  assert.equal(await cdp.eval(`document.querySelector('#viewActions').hidden`), true);
+  assert.equal(await cdp.eval(`document.querySelector('#savebar').hidden`), false);
+  await cdp.clickSelector('#cancel');
+  await cdp.waitFor('!editing');
+  assert.equal(await cdp.eval(`document.querySelector('#viewActions').hidden`), false);
+
+  await enterEdit();
+  await cdp.clickSelector('#focus .pin-btn');
+  await cdp.clickSelector('#save');
+  await cdp.waitFor('!editing&&!dirty');
+  assert.equal(await cdp.eval(`document.querySelector('#viewActions').hidden`), false);
+  assert.equal(await cdp.eval(`document.querySelector('#collapseAll').title`), 'Развернуть все категории');
+});
+
+test('collapse all: hidden when no visible ordinary categories exist', {
+  mutate: f => { f.groups = []; f.pinned = []; },
+}, async () => {
+  assert.equal(await cdp.eval(`document.querySelector('#collapseAll').hidden`), true);
+  assert.equal(await cdp.eval(`document.querySelector('#viewActions').hidden`), false);
+  assert.equal(await cdp.eval(`document.querySelector('#editToggle').hidden`), false);
+  assert.equal(await cdp.eval(`document.querySelectorAll('#focus .row').length`), 0);
+});
+
+test('collapse all: 44px adjacent controls and accessible bottom space across themes and widths', async () => {
+  for (const width of [320, 390, 800]) {
+    for (const dark of [false, true]) {
+      await reset({ width, height: width === 320 ? 568 : 844, mobile: width < 650 });
+      await cdp.setDarkMode(dark);
+      const geometry = await cdp.eval(`(()=>{
+        const group=document.querySelector('#collapseAll'),edit=document.querySelector('#editToggle');
+        const a=group.getBoundingClientRect(),b=edit.getBoundingClientRect();
+        return {
+          clientWidth:document.documentElement.clientWidth,
+          group:{width:a.width,height:a.height,left:a.left,right:a.right,top:a.top,bottom:a.bottom},
+          edit:{width:b.width,height:b.height,left:b.left,right:b.right,top:b.top,bottom:b.bottom},
+          hidden:document.querySelector('#viewActions').hidden,
+          overflow:document.documentElement.scrollWidth-document.documentElement.clientWidth,
+          color:getComputedStyle(group).color,
+          bg:getComputedStyle(group).backgroundColor,
+        };
+      })()`);
+      assert.equal(geometry.hidden, false);
+      assert.equal(geometry.group.width, 44);
+      assert.equal(geometry.group.height, 44);
+      assert.equal(geometry.edit.width, 44);
+      assert.equal(geometry.edit.height, 44);
+      assert.ok(geometry.group.left < geometry.edit.left);
+      assert.equal(geometry.group.bottom, geometry.edit.bottom);
+      assert.equal(geometry.edit.right, geometry.clientWidth - 14);
+      assert.ok(geometry.overflow <= 0, `${width}px overflow ${geometry.overflow}`);
+      assert.notEqual(geometry.color, geometry.bg);
+
+      await cdp.eval(`scrollTo({top:document.documentElement.scrollHeight,behavior:'instant'})`);
+      const overlaps = await cdp.eval(`(()=>{
+        const fixed=document.querySelector('#viewActions').getBoundingClientRect();
+        return [...document.querySelectorAll('#focus .row,#groups .row')].some(row=>{
+          const r=row.getBoundingClientRect();
+          return r.left<fixed.right&&r.right>fixed.left&&r.top<fixed.bottom&&r.bottom>fixed.top;
+        });
+      })()`);
+      assert.equal(overlaps, false, `${width}px ${dark?'dark':'light'} bottom rows overlap controls`);
+    }
+  }
+});
+
+test('drag placeholder: all four dashed borders survive row, panel, group, empty and pinned insertions', async () => {
+  await enterEdit();
+  await dragToRow(G('rabota'), 0, G('rabota'), 1, 0.9, 'after regular row', 'drag-placeholder-after-row.png');
+
+  await reset({ width: 390, height: 844, mobile: true });
+  await enterEdit();
+  await cdp.eval(`document.querySelectorAll('#rabota .row.editable')[1].querySelector('.edit-action').click()`);
+  await cdp.waitFor(`!!document.querySelector('#rabota .panel.in-list')`);
+  const panelSource = await rowPart(G('rabota'), 0, 'name');
+  const panelTarget = await centerExpr(`document.querySelector('#rabota .panel.in-list')`);
+  await cdp.mouseDrag(panelSource.x, panelSource.y, panelTarget.x, panelTarget.y, {
+    beforeRelease: async () => {
+      const placeholder = await assertPlaceholderBorder('after row editor panel');
+      assert.match(placeholder.previous, /panel in-list/);
+    },
+  });
+
+  await reset({ width: 390, height: 844, mobile: true });
+  await enterEdit();
+  await dragToRow(G('rabota'), 5, G('rabota'), 0, 0.1, 'first position');
+
+  await reset({ width: 390, height: 844, mobile: true });
+  await enterEdit();
+  await dragToRow(G('rabota'), 0, G('rabota'), 5, 0.9, 'last position');
+
+  await reset({ width: 390, height: 844, mobile: true });
+  await enterEdit();
+  await dragToRow(G('rabota'), 0, G('dom'), 0, 0.1, 'between groups', null, 'dom');
+
+  await reset({ width: 390, height: 844, mobile: true });
+  await enterEdit();
+  await cdp.eval(`document.getElementById('pustaya').scrollIntoView({block:'center',behavior:'instant'})`);
+  const emptySource = await rowPart(G('dom'), 3, 'name');
+  const emptyTarget = await centerExpr(`document.querySelector('#pustaya .empty-list')`);
+  await cdp.mouseDrag(emptySource.x, emptySource.y, emptyTarget.x, emptyTarget.y, {
+    beforeRelease: () => assertPlaceholderBorder('empty group', null, 'pustaya'),
+  });
+
+  await reset({ width: 390, height: 844, mobile: true });
+  await enterEdit();
+  await dragToRow(G('pinned'), 0, G('pinned'), 1, 0.9, 'pinned list');
+
+  for (const viewport of [
+    { width: 320, height: 568, dark: false },
+    { width: 390, height: 844, dark: true },
+    { width: 800, height: 1200, dark: true },
+  ]) {
+    await reset({ width: viewport.width, height: viewport.height, mobile: viewport.width < 650 });
+    await cdp.setDarkMode(viewport.dark);
+    await enterEdit();
+    await dragToRow(G('rabota'), 0, G('rabota'), 1, 0.9, `${viewport.width}px ${viewport.dark?'dark':'light'}`);
+  }
+});
 
 test('mouse: строка из первой позиции в последнюю и обратно одним жестом (5 позиций)', async () => {
   await enterEdit();
@@ -1040,6 +1260,8 @@ async function screenshots(dir) {
     await cdp.waitFor(`!!document.querySelector('.archive-group .panel.in-list select')`);
   };
   const shots = [
+    { name: 'view-800-light', width: 800, height: 1200, mobile: false, dark: false, edit: false },
+    { name: 'view-800-dark', width: 800, height: 1200, mobile: false, dark: true, edit: false },
     { name: 'view-390-light', width: 390, height: 844, dark: false, edit: false },
     { name: 'edit-390-light', width: 390, height: 844, dark: false, edit: true },
     { name: 'view-320-light', width: 320, height: 568, dark: false, edit: false },
@@ -1052,7 +1274,7 @@ async function screenshots(dir) {
     { name: 'edit-320-dark-archive', width: 320, height: 568, dark: true, edit: true, prep: archivePrep },
   ];
   for (const s of shots) {
-    await reset({ width: s.width, height: s.height, mobile: true });
+    await reset({ width: s.width, height: s.height, mobile: s.mobile !== false });
     await cdp.setDarkMode(s.dark);
     await sleep(100);
     if (s.edit) await enterEdit();
@@ -1116,10 +1338,9 @@ async function main() {
     }
   }
   if (withShots) {
-    const dir = path.join(ROOT, 'local', 'screenshots');
-    console.log('Скриншоты →', dir);
+    console.log('Скриншоты →', screenshotDir);
     try {
-      await screenshots(dir);
+      await screenshots(screenshotDir);
     } catch (e) {
       failures.push({ name: 'screenshots', error: e });
       console.log(`✗ screenshots: ${e.message}`);

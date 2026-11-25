@@ -3,7 +3,7 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
 const {
-  listId, load, save, archiveListId, loadArchive, saveArchive,
+  listId, load, save, setAll, archiveListId, loadArchive, saveArchive,
 } = require('../dist/collapse-state.js');
 
 const storageKey = 'compass.collapsed-groups.v1';
@@ -69,6 +69,14 @@ test('save removes stale IDs from memory and local storage', () => {
     assert.equal(value, '[]');
     assert.deepEqual([...collapsed], []);
   });
+});
+
+test('setAll changes only the supplied groups', () => {
+  const collapsed = new Set(['empty', 'daily']);
+  setAll(['daily', 'projects'], collapsed, true);
+  assert.deepEqual([...collapsed], ['empty', 'daily', 'projects']);
+  setAll(['daily', 'projects'], collapsed, false);
+  assert.deepEqual([...collapsed], ['empty']);
 });
 
 test('unavailable storage does not prevent state fallback or saving', () => {
