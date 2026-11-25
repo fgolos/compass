@@ -169,6 +169,44 @@ const test = (name, a, b) => {
   tests.push({ name, fn, opts });
 };
 
+test('edit pencil stays centered and survives rendering and editor toggle', async () => {
+  for (const width of [320, 390, 800]) {
+    await reset({ width, height: 844, mobile: width < 800 });
+    const icon = await cdp.eval(`(()=>{
+      const button=document.querySelector('#editToggle');
+      const svg=button.querySelector('svg');
+      const rect=button.getBoundingClientRect();
+      const svgRect=svg.getBoundingClientRect();
+      const box=svg.getBBox();
+      return {
+        button:{width:rect.width,height:rect.height},
+        size:{width:svgRect.width,height:svgRect.height},
+        centerOffset:{x:svgRect.left+svgRect.width/2-rect.left-rect.width/2,
+          y:svgRect.top+svgRect.height/2-rect.top-rect.height/2},
+        box:{x:box.x,y:box.y,width:box.width,height:box.height},
+        stroke:svg.getAttribute('stroke-width'),
+        label:button.getAttribute('aria-label'),title:button.title,
+        hidden:svg.getAttribute('aria-hidden'),
+      };
+    })()`);
+    assert.deepEqual(icon.button, { width: 44, height: 44 });
+    assert.deepEqual(icon.size, { width: 20, height: 20 });
+    assert.deepEqual(icon.centerOffset, { x: 0, y: 0 });
+    assert.equal(icon.box.x + icon.box.width / 2, 12);
+    assert.equal(icon.box.y + icon.box.height / 2, 12);
+    assert.equal(icon.stroke, '2');
+    assert.equal(icon.label, 'Редактировать список');
+    assert.equal(icon.title, icon.label);
+    assert.equal(icon.hidden, 'true');
+    await cdp.eval('render()');
+    assert.equal(await cdp.eval(`!!document.querySelector('#editToggle svg')`), true);
+    await enterEdit();
+    await cdp.clickSelector('#cancel');
+    assert.equal(await cdp.eval(`!editing && !document.querySelector('#editToggle').hidden && !!document.querySelector('#editToggle svg')`), true);
+    assert.equal(await cdp.eval(`document.activeElement.id`), 'editToggle');
+  }
+});
+
 test('collapse all: persistence, mixed state, focus, archive and editor remain independent', async () => {
   await cdp.eval(`localStorage.setItem('compass.collapsed-groups.v1',JSON.stringify(['rabota','pustaya']));
     localStorage.setItem('compass.archive-collapsed.v1','false');location.reload()`);

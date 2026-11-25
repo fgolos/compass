@@ -9,7 +9,7 @@ body.editing .edit-btn{display:none}
 .view-actions{position:fixed;right:max(14px,env(safe-area-inset-right));bottom:calc(14px + env(safe-area-inset-bottom));z-index:4;display:flex;align-items:center;gap:8px}
 .view-actions[hidden],.edit-btn[hidden]{display:none}
 .edit-btn{position:static;width:44px;height:44px;border:1px solid var(--line);border-radius:99px;display:flex;align-items:center;justify-content:center;color:var(--muted);font-size:16px;background:var(--card);box-shadow:0 3px 12px #0002}
-.collapse-all-icon{width:20px;height:20px;flex:none}
+.collapse-all-icon,.edit-icon{width:20px;height:20px;flex:none}
 .sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
 .group{margin:4px 0 8px}
 .focus-group{margin:4px 0 16px}
@@ -93,7 +93,7 @@ select{flex:1;appearance:none;-webkit-appearance:none}
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*{transition:none!important}}
 html{scroll-behavior:smooth;overflow-anchor:none}
 </style></head><body><main>
-<div class="view-actions" id="viewActions" hidden><button type="button" class="edit-btn collapse-all-btn" id="collapseAll" aria-label="Свернуть все категории" title="Свернуть все категории"><svg class="collapse-all-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M7 11.5 12 6.5 17 11.5"/><path d="M7 17.5 12 12.5 17 17.5"/></svg></button><button type="button" class="edit-btn" id="editToggle" aria-label="Редактировать список" title="Редактировать список" hidden>✎</button></div>
+<div class="view-actions" id="viewActions" hidden><button type="button" class="edit-btn collapse-all-btn" id="collapseAll" aria-label="Свернуть все категории" title="Свернуть все категории"><svg class="collapse-all-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M7 11.5 12 6.5 17 11.5"/><path d="M7 17.5 12 12.5 17 17.5"/></svg></button><button type="button" class="edit-btn" id="editToggle" aria-label="Редактировать список" title="Редактировать список" hidden><svg class="edit-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M3 21 4.5 15.5 17 3 21 7 8.5 19.5 3 21Z M15 5l4 4"/></svg></button></div>
 <div id="editor-content">
 <div id="focus"></div>
 <div id="groups"><p style="font-size:12px;color:var(--muted)">Загрузка…</p></div>
@@ -191,7 +191,7 @@ function restoreViewport(){
 function render(){
  if(activeDragCancel)activeDragCancel();
  document.body.classList.toggle('editing',editing);
- const tg=$('#editToggle');tg.hidden=editing;tg.textContent='✎';
+ const tg=$('#editToggle');tg.hidden=editing;
  tg.setAttribute('aria-label',editing?'Закрыть редактор':'Редактировать список');
  syncCollapseControl();
  $('#savebar').hidden=!editing;
