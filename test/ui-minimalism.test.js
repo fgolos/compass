@@ -24,12 +24,22 @@ test('pinned section keeps an accessible name without a visible heading', () => 
 });
 
 test('edit control is a fixed, safe-area-aware 44px control', () => {
-  assert.match(page, /\.edit-btn\{position:fixed;/);
+  assert.match(page, /\.view-actions\{position:fixed;/);
   assert.match(page, /right:max\(14px,env\(safe-area-inset-right\)\)/);
   assert.match(page, /bottom:calc\(14px \+ env\(safe-area-inset-bottom\)\)/);
   assert.match(page, /width:44px;height:44px/);
   assert.match(page, /editToggle.*aria-label="Редактировать список"/);
-  assert.match(page, /\.edit-btn\[hidden\]\{display:none\}/);
+  assert.match(page, /id="collapseAll" aria-label="Свернуть все категории"/);
+  assert.match(page, /\.view-actions\[hidden\],\.edit-btn\[hidden\]\{display:none\}/);
+});
+
+test('global collapse control preserves empty-group preferences and drag placeholder borders', () => {
+  assert.match(page, /GroupCollapseState\.setAll\(groupIds,collapsedGroups,collapse\)/);
+  assert.match(page, /groupIds=data\?data\.groups\.filter\(g=>g\.items\.length\)\.map\(g=>g\.id\):\[\]/);
+  assert.match(page, /function syncCollapseControl\(\)/);
+  assert.match(page, /function toggleAllGroups\(\)/);
+  assert.match(page, /focus\(\{preventScroll:true\}\)/);
+  assert.match(page, /\.row\+\.row:not\(\.drag-placeholder\),\.panel\.in-list\+\.row:not\(\.drag-placeholder\)/);
 });
 
 test('normal category rows have a non-interactive accessible pin indicator', () => {

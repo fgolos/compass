@@ -35,6 +35,13 @@
     }
   }
 
+  function setAll(groupIds, collapsedIds, collapsed) {
+    for (const id of groupIds) {
+      if (collapsed) collapsedIds.add(id);
+      else collapsedIds.delete(id);
+    }
+  }
+
   function archiveListId(groupIds) {
     let id = 'compass-archive-items';
     const ids = new Set(groupIds);
@@ -59,7 +66,7 @@
     }
   }
 
-  const api = { listId, load, save, archiveListId, loadArchive, saveArchive };
+  const api = { listId, load, save, setAll, archiveListId, loadArchive, saveArchive };
   root.GroupCollapseState = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(globalThis);
