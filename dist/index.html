@@ -1,5 +1,5 @@
 <!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#f5f3ed"><meta name="apple-mobile-web-app-title" content="🧭 Компас"><meta name="robots" content="noindex,nofollow"><title>🧭 Компас · Мои чаты</title><link rel="icon" href="icon.svg"><link rel="apple-touch-icon" href="apple-touch-icon.png"><style>
-:root{color-scheme:light dark;--bg:#f5f3ed;--ink:#243c35;--muted:#747d74;--card:#fffdf8;--line:#e1e3d8;--active:#243c35;--onactive:#fffdf8;--lime:#e9edb5;--danger:#a4452f}
+:root{color-scheme:light dark;--bg:#f5f3ed;--ink:#243c35;--muted:#747d74;--card:#fffdf8;--line:#e1e3d8;--active:#243c35;--onactive:#fffdf8;--lime:#e9edb5;--danger:#a4452f;--pin-gold:#856000}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif}
 main{max-width:820px;margin:auto;padding:calc(10px + env(safe-area-inset-top)) 14px 24px}
 main{padding-bottom:calc(80px + env(safe-area-inset-bottom))}
@@ -19,14 +19,16 @@ body.editing .edit-btn{display:none}
 .collapse-indicator{display:block;width:17px;height:17px;flex:none;color:var(--ink);transition:transform .15s}
 .group-toggle[aria-expanded="true"] .collapse-indicator{transform:rotate(90deg)}
 .group-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+body.editing .group-name{white-space:normal;overflow-wrap:anywhere;overflow:visible}
 .archive-group{margin-top:12px}
 .archive-group .group-toggle{font-size:15px;letter-spacing:0;text-transform:none}
 .archive-group .list{margin-top:3px}
-.archive-row{min-height:54px;flex-wrap:wrap}
-.archive-row-content{display:flex;flex:1 1 120px;min-width:0;flex-direction:column;gap:1px}
+.archive-row{min-height:54px}
+.archive-row-content{display:flex;flex:1 1 0;min-width:0;flex-direction:column;gap:1px}
 .archive-source{font-size:11px;font-weight:400;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .archive-row-button{width:100%;border:0;background:transparent;text-align:left;color:inherit;font:inherit}
 .archive-actions{flex-wrap:wrap}
+.archive-actions .btn{min-width:max-content;padding:0 10px}
 .pin-btn[aria-pressed="true"]{color:var(--active);background:var(--lime)}
 .count{flex:none;font-weight:400;margin-left:auto;opacity:.85}
 .spacer{flex:1}
@@ -36,20 +38,24 @@ body.editing .edit-btn{display:none}
 .row{display:flex;align-items:center;gap:10px;min-height:44px;padding:4px 12px;text-decoration:none;color:var(--ink);-webkit-tap-highlight-color:transparent}
 .row+.row,.panel.in-list+.row,.row+.panel.in-list{border-top:1px solid var(--line)}
 .row:active{background:var(--bg)}
-.row.editable{cursor:pointer;padding-left:4px;flex-wrap:wrap;touch-action:pan-y}
-.row.editable .name{flex:1 1 120px}
+.row.editable{cursor:pointer;padding:4px 2px;gap:2px;touch-action:pan-y}
+.row.editable .name{flex:1 1 0}
+.row.editable .btn{width:44px;padding:0}
+.archive-row-button{gap:2px;padding:4px 2px}
+.archive-row-button .btn{width:44px;padding:0}
 .row.sel{background:var(--bg)}
 .row.dragging{opacity:.6;background:var(--lime)}
 .group.dragging{opacity:.6}
 .handle{flex:none;width:44px;min-height:44px;border:none;background:none;color:var(--muted);font-size:17px;touch-action:pan-y;cursor:grab}
 body.editing .group h2{touch-action:pan-y;-webkit-user-select:none;user-select:none}
+body.editing .group h2>.spacer{flex:0}
 body.editing .row.editable{-webkit-user-select:none;user-select:none}
 body.editing .group-toggle:disabled{pointer-events:none}
 .drag-placeholder{display:block;min-height:44px;background:var(--lime);border:2px dashed var(--active);border-radius:8px;opacity:.8}
 .empty-list{padding:10px 12px;color:var(--muted);font-size:12px}
 .emoji{font-size:19px;flex:none;width:24px;text-align:center}
 .name{min-width:0;flex:1;font-size:15px;line-height:1.25;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.pinned-indicator{flex:none;color:var(--active);font-size:13px;line-height:1;pointer-events:none}
+.pinned-indicator{flex:none;color:var(--pin-gold);font-size:18px;line-height:1;pointer-events:none}
 .chev{color:var(--muted);font-size:13px;opacity:.6;flex:none}
 .arrow{width:14px;height:14px;opacity:.4;flex:none}
 .disabled{opacity:.55}
@@ -81,11 +87,11 @@ select{flex:1;appearance:none;-webkit-appearance:none}
 #toast.show{opacity:1}
 @media(max-width:420px){.savebar-inner{flex-wrap:wrap}.savebar-inner #status{flex:1 0 100%;order:1}.savebar-actions{order:2;margin-left:auto}}
 @media(min-width:650px){.list{border-radius:16px}.group-toggle,.group h2>.handle,.group h2>.mini{min-height:30px}.archive-group .group-toggle{min-height:30px}}
-@media(prefers-color-scheme:dark){:root{--bg:#18251f;--ink:#eff1df;--muted:#a2ada2;--card:#223229;--line:#38483b;--active:#e9edb5;--onactive:#243c35;--lime:#35472a;--danger:#e2a493}}
+@media(prefers-color-scheme:dark){:root{--bg:#18251f;--ink:#eff1df;--muted:#a2ada2;--card:#223229;--line:#38483b;--active:#e9edb5;--onactive:#243c35;--lime:#35472a;--danger:#e2a493;--pin-gold:#f3cf5b}}
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*{transition:none!important}}
 html{scroll-behavior:smooth;overflow-anchor:none}
 </style></head><body><main>
-<button type="button" class="edit-btn" id="editToggle" aria-label="Редактировать список" hidden>✎</button>
+<button type="button" class="edit-btn" id="editToggle" aria-label="Редактировать список" title="Редактировать список" hidden>✎</button>
 <div id="editor-content">
 <div id="focus"></div>
 <div id="groups"><p style="font-size:12px;color:var(--muted)">Загрузка…</p></div>
@@ -128,6 +134,7 @@ function field(val,ph,label,cls,on){
 }
 function btn(text,label,fn,cls,disabled){
  const b=el('button','btn'+(cls?' '+cls:''),text);b.type='button';b.setAttribute('aria-label',label);
+ b.title=label;
  b.disabled=!!disabled;b.onclick=fn;return b;
 }
 const syncSaveButton=()=>{
@@ -225,7 +232,7 @@ function renderGroups(){
   const section=el('section','group'+(collapsed?' collapsed':''));section.id=g.id;
   const h=el('h2');
   if(editing){
-   const hd=el('button','handle','≡');hd.type='button';hd.setAttribute('aria-label','Перетащить группу '+g.name);
+   const hd=el('button','handle','≡');hd.type='button';hd.setAttribute('aria-label','Перетащить группу '+g.name);hd.title='Перетащить группу';
    hd.dataset.focusKey='group:'+g.id;
    hd.setAttribute('aria-keyshortcuts','ArrowUp ArrowDown Home End');
    attachDrag(hd,section,{kind:'groups',items:data.groups,model:g,label:()=>g.name||'(группа)'});
@@ -265,7 +272,7 @@ function renderGroups(){
   h.append(toggle);
   if(editing){
    h.append(el('span','spacer'));
-   const eb=el('button','mini','✎');eb.type='button';eb.setAttribute('aria-label','Настроить группу '+g.name);
+   const eb=el('button','mini','✎');eb.type='button';eb.setAttribute('aria-label','Настроить группу '+g.name);eb.title='Настроить группу';
    eb.onclick=()=>{open=(open&&open.ref===g)?null:{kind:'group',ref:g};render()};
    h.append(eb);
   }
@@ -357,20 +364,34 @@ function archiveRowEl(entry){
   row.setAttribute('role','group');
   row.setAttribute('aria-label','Архивная карточка «'+(entry.item[1]||'без названия')+'»');
   if(open&&open.ref===entry)row.classList.add('sel');
-  const configure=btn(origin?'✎':'Восстановить…',origin?'Настроить архивную карточку':'Выбрать категорию для восстановления',()=>{open=open&&open.ref===entry?null:{kind:'archive',ref:entry};render()},'edit-action');
-  row.append(configure);
  }else{
   row.href=entry.item[3];
  }
  const icon=el('span','emoji',entry.item[0]);
  icon.setAttribute('aria-hidden','true');
  const content=el('span','archive-row-content');
- content.append(el('span','name',entry.item[1]||'(без названия)'));
+ const name=el('span','name',entry.item[1]||'(без названия)');name.title=entry.item[1];content.append(name);
  content.append(el('span','archive-source','Из категории: '+archiveSource(entry)));
  row.append(icon,content);
  if(editing){
-  if(origin)row.append(btn('Восстановить','Восстановить карточку',()=>{if(ArchiveOperations.restoreItem(data,entry)){open=null;setDirty();render()}},'quick-action'));
-  row.append(btn('Удалить','Удалить карточку из архива',()=>{
+  if(origin)row.append(btn('↩','Восстановить карточку',()=>{if(ArchiveOperations.restoreItem(data,entry)){open=null;setDirty();render()}},'quick-action'));
+  else row.append(btn('↩','Выбрать категорию для восстановления',()=>{
+   const opening=!(open&&open.ref===entry);
+   open=opening?{kind:'archive',ref:entry}:null;render();
+   if(opening){
+    const panel=document.querySelector('.archive-group .panel.in-list');
+    const target=panel.querySelector('select,.archive-guidance');
+    target.focus({preventScroll:true});
+    const viewport=window.visualViewport;
+    const top=viewport?viewport.offsetTop:0;
+    const bottom=Math.min(top+(viewport?viewport.height:innerHeight),$('#savebar').getBoundingClientRect().top);
+    const rect=panel.getBoundingClientRect(),focusRect=target.getBoundingClientRect();
+    const delta=rect.height<=bottom-top?Math.max(0,rect.bottom-bottom):Math.max(0,focusRect.bottom-bottom);
+    if(delta)scrollBy({top:delta,behavior:'instant'});
+    else if(focusRect.top<top)scrollBy({top:focusRect.top-top,behavior:'instant'});
+   }
+  },'edit-action'));
+  row.append(btn('🗑','Удалить карточку из архива',()=>{
    if(confirm('Удалить «'+(entry.item[1]||'без названия')+'» из архива Компаса? Разговор в ChatGPT не удалится.')){
     ArchiveOperations.deleteArchivedItem(data,entry);open=null;setDirty();render();
    }
@@ -399,7 +420,7 @@ function archiveRowEditor(entry){
   }
   line.append(select);
  }else if(!origin){
-  const note=el('span',null,'Сначала создайте категорию для восстановления.');
+  const note=el('span','archive-guidance','Сначала создайте категорию для восстановления.');note.tabIndex=-1;
   note.style.cssText='font-size:12px;color:var(--muted);align-self:center;flex:1';
   line.append(note);
  }
@@ -456,7 +477,8 @@ function rowEl(it,g,focused=false){
   a.append(hd);
  }else if(url){a.href=url}
  const em=el('span','emoji',it[0]);em.setAttribute('aria-hidden','true');
- a.append(em,el('span','name',it[1]||'(без названия)'));
+ const name=el('span','name',it[1]||'(без названия)');name.title=it[1];
+ a.append(em,name);
  if(editing){
   if(!focused){
    const openEditor=()=>{open=(open&&open.ref===it)?null:{kind:'item',ref:it};render()};

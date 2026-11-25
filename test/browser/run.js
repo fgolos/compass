@@ -581,6 +581,15 @@ test('compact 320: контролы ≥44px, в пределах .list, без �
   })()`);
   await cdp.waitFor(`!!document.querySelector('.archive-group .panel.in-list select')`);
   assert.deepEqual(await cdp.eval(rectCheckExpr), [], 'контролы с открытой панелью архива');
+  assert.deepEqual(await cdp.eval(`(()=>{
+    const buttons=[...document.querySelectorAll('.archive-actions button')],errors=[];
+    for(const b of buttons)if(b.scrollWidth>b.clientWidth+1)errors.push('обрезан текст '+b.textContent);
+    for(let i=0;i<buttons.length;i++)for(let j=i+1;j<buttons.length;j++){
+      const a=buttons[i].getBoundingClientRect(),b=buttons[j].getBoundingClientRect();
+      if(a.left<b.right&&a.right>b.left&&a.top<b.bottom&&a.bottom>b.top)errors.push('перекрываются кнопки');
+    }
+    return errors;
+  })()`), [], 'текст и кнопки панели не перекрываются');
 });
 
 test('save: stale SHA (409) не теряет черновик и показывает ошибку', async () => {
@@ -877,6 +886,109 @@ test('keyboard: End уводит фокус в видимую область (en
     return r.top>=0&&r.bottom<=limit&&document.activeElement.dataset.focusKey==='group:rabota';
   })()`);
   assert.equal(visible, true, 'сфокусированная ручка видна выше savebar');
+});
+
+test('polish: строки, длинная группа и подсказки на 320/390 в обеих темах', async () => {
+  for (const width of [320, 390, 800]) {
+    for (const dark of [false, true]) {
+      await cdp.setDarkMode(dark);
+      await reset({ width, height: 844, mobile: width < 800, mutate: f => {
+        f.groups[0].name = 'Оченьдлинноенеразрывноеназваниегруппы'.repeat(4);
+        f.groups[0].items[1][1] = 'Очень длинное название карточки '.repeat(5);
+      } });
+      await enterEdit();
+      const errors = await cdp.eval(`(()=>{
+        const errors=[], vw=document.documentElement.clientWidth;
+        if(document.documentElement.scrollWidth>vw)errors.push('overflow');
+        for(const row of document.querySelectorAll('.row.editable,.archive-row-button')){
+          const bounds=row.getBoundingClientRect();
+          const parts=[...row.children].filter(e=>e.matches('button,.emoji,.name,.archive-row-content'));
+          for(let i=0;i<parts.length;i++){
+            const r=parts[i].getBoundingClientRect();
+            if(r.left<bounds.left-1||r.right>bounds.right+1)errors.push('за краем строки');
+            if(i&&r.left<parts[i-1].getBoundingClientRect().right-0.5)errors.push('перекрытие');
+            if(parts[i].matches('button')&&(r.width<43.5||r.height<43.5))errors.push('кнопка меньше 44px');
+            if(parts[i].matches('button')&&Math.abs((r.top+r.bottom)/2-(bounds.top+bounds.bottom)/2)>1)errors.push('кнопка на другой строке');
+          }
+        }
+        for(const b of document.querySelectorAll('.handle,.mini,.row.editable button,.archive-row-button button')){
+          if(!b.title||!b.getAttribute('aria-label'))errors.push('нет title или имени');
+        }
+        const g=document.querySelector('#rabota .group-name'),h=g.closest('h2'),r=g.getBoundingClientRect();
+        if(r.height<25)errors.push('название группы не перенесено');
+        if(h.scrollWidth>h.clientWidth+1)errors.push('переполнение заголовка');
+        const archive=document.querySelector('.archive-row-button');
+        if([...archive.children].findIndex(x=>x.classList.contains('archive-row-content'))>
+           [...archive.children].findIndex(x=>x.matches('button')))errors.push('архив: текст после действий');
+        if(document.querySelector('#focus-section .name').title!==${S('Очень длинное название карточки '.repeat(5))})errors.push('полное название закрепления');
+        return errors;
+      })()`);
+      assert.deepEqual(errors, [], `${width}px, ${dark ? 'dark' : 'light'}`);
+    }
+  }
+});
+
+test('polish: выбор восстановления внизу виден, фокусируется и позволяет отменить или восстановить', { mobile: true, width: 320, height: 568 }, async () => {
+  await enterEdit();
+  await cdp.eval(`scrollTo({top:document.documentElement.scrollHeight,behavior:'instant'})`);
+  const chooser = `[...document.querySelectorAll('.archive-row-button')].find(r=>r.querySelector('.name').textContent==='Архивный без группы').querySelector('.edit-action')`;
+  const button = await centerExpr(chooser);
+  await cdp.click(button.x, button.y);
+  await cdp.waitFor(`!!document.querySelector('.archive-group select')`);
+  const geometry = await cdp.eval(`(()=>{
+    const s=document.querySelector('.archive-group select'),p=s.closest('.panel'),r=p.getBoundingClientRect();
+    return {focused:document.activeElement===s,top:r.top,bottom:r.bottom,limit:document.querySelector('#savebar').getBoundingClientRect().top};
+  })()`);
+  assert.equal(geometry.focused, true);
+  assert.ok(geometry.top >= 0 && geometry.bottom <= geometry.limit + 1, JSON.stringify(geometry));
+  assert.equal(await cdp.eval('data.archive.length'), 2);
+  await cdp.clickSelector('#cancel');
+  await cdp.waitFor('!editing');
+  assert.equal(await cdp.eval('data.archive.length'), 2);
+  await enterEdit();
+  await cdp.eval(`scrollTo({top:document.documentElement.scrollHeight,behavior:'instant'})`);
+  const again = await centerExpr(chooser);
+  await cdp.click(again.x, again.y);
+  await cdp.waitFor(`!!document.querySelector('.archive-group select')`);
+  await cdp.eval(`(()=>{const s=document.querySelector('.archive-group select');s.value='dom';s.dispatchEvent(new Event('change'))})()`);
+  const restore = await centerExpr(`document.querySelector('.archive-group .panel .grow')`);
+  await cdp.click(restore.x, restore.y);
+  await cdp.waitFor(`data.archive.length===1`);
+  assert.ok((await state()).groups[1].items.includes(u('arh-2')));
+});
+
+test('polish: индикатор закрепления доступен и контрастен в обеих темах', async () => {
+  for (const dark of [false, true]) {
+    await cdp.setDarkMode(dark);
+    await reset({ width: 390, height: 844, mobile: true });
+    const result = await cdp.eval(`(()=>{
+      const m=document.querySelector('#groups .pinned-indicator'), style=getComputedStyle(m);
+      const rgb=s=>s.match(/\\d+/g).slice(0,3).map(Number);
+      const lum=c=>c.map(x=>{x/=255;return x<=.04045?x/12.92:((x+.055)/1.055)**2.4}).reduce((a,x,i)=>a+x*[.2126,.7152,.0722][i],0);
+      const a=lum(rgb(style.color)),b=lum(rgb(getComputedStyle(m.closest('.list')).backgroundColor));
+      return {size:parseFloat(style.fontSize),contrast:(Math.max(a,b)+.05)/(Math.min(a,b)+.05),
+        label:m.getAttribute('aria-label'),next:m.nextElementSibling?.classList.contains('arrow'),
+        focus:!!document.querySelector('#focus-section .pinned-indicator'),archive:!!document.querySelector('.archive-group .pinned-indicator')};
+    })()`);
+    assert.ok(result.size >= 16 && result.size <= 18);
+    assert.ok(result.contrast >= 3, JSON.stringify(result));
+    assert.equal(result.label, 'Закреплено');
+    assert.equal(result.next, true);
+    assert.equal(result.focus || result.archive, false);
+  }
+});
+
+test('polish: при отсутствии категорий выбор восстановления фокусирует подсказку', {
+  mobile: true, width: 320, height: 568,
+  mutate: f => { f.groups = []; f.pinned = []; },
+}, async () => {
+  await enterEdit();
+  const chooser = await centerExpr(`document.querySelector('.archive-row-button .edit-action')`);
+  await cdp.click(chooser.x, chooser.y);
+  await cdp.waitFor(`!!document.querySelector('.archive-guidance')`);
+  assert.equal(await cdp.eval(`document.activeElement.classList.contains('archive-guidance')`), true);
+  assert.equal(await cdp.eval(`document.querySelector('.archive-group .panel select')`), null);
+  assert.equal(await cdp.eval(`data.archive.length`), 2);
 });
 
 // --- Скриншоты (запускаются при --screenshots) ---
