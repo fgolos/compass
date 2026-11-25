@@ -4,6 +4,7 @@
   "scripts": {
     "dev": "node scripts/dev.js",
     "dev:vercel": "npx vercel dev",
-    "test": "node --test"
+    "test": "node --test test/*.test.js",
+    "test:browser": "node test/browser/run.js"
   }
 }

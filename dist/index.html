@@ -1,5 +1,5 @@
 <!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#f5f3ed"><meta name="apple-mobile-web-app-title" content="🧭 Компас"><meta name="robots" content="noindex,nofollow"><title>🧭 Компас · Мои чаты</title><link rel="icon" href="icon.svg"><link rel="apple-touch-icon" href="apple-touch-icon.png"><style>
-:root{color-scheme:light dark;--bg:#f5f3ed;--ink:#243c35;--muted:#747d74;--card:#fffdf8;--line:#e1e3d8;--active:#243c35;--onactive:#fffdf8;--lime:#e9edb5;--danger:#a4452f}
+:root{color-scheme:light dark;--bg:#f5f3ed;--ink:#243c35;--muted:#747d74;--card:#fffdf8;--line:#e1e3d8;--active:#243c35;--onactive:#fffdf8;--lime:#e9edb5;--danger:#a4452f;--pin-gold:#856000}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif}
 main{max-width:820px;margin:auto;padding:calc(10px + env(safe-area-inset-top)) 14px 24px}
 main{padding-bottom:calc(80px + env(safe-area-inset-bottom))}
@@ -19,30 +19,43 @@ body.editing .edit-btn{display:none}
 .collapse-indicator{display:block;width:17px;height:17px;flex:none;color:var(--ink);transition:transform .15s}
 .group-toggle[aria-expanded="true"] .collapse-indicator{transform:rotate(90deg)}
 .group-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+body.editing .group-name{white-space:normal;overflow-wrap:anywhere;overflow:visible}
 .archive-group{margin-top:12px}
 .archive-group .group-toggle{font-size:15px;letter-spacing:0;text-transform:none}
 .archive-group .list{margin-top:3px}
 .archive-row{min-height:54px}
-.archive-row-content{display:flex;flex:1;min-width:0;flex-direction:column;gap:1px}
+.archive-row-content{display:flex;flex:1 1 0;min-width:0;flex-direction:column;gap:1px}
 .archive-source{font-size:11px;font-weight:400;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .archive-row-button{width:100%;border:0;background:transparent;text-align:left;color:inherit;font:inherit}
 .archive-actions{flex-wrap:wrap}
+.archive-actions .btn{min-width:max-content;padding:0 10px}
 .pin-btn[aria-pressed="true"]{color:var(--active);background:var(--lime)}
 .count{flex:none;font-weight:400;margin-left:auto;opacity:.85}
 .spacer{flex:1}
-.mini{min-width:44px;min-height:40px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--muted);font-size:13px;letter-spacing:0}
-.list{background:var(--card);border:1px solid var(--line);border-radius:14px;overflow:hidden}
+.mini{min-width:44px;min-height:44px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--muted);font-size:13px;letter-spacing:0}
+.list{background:var(--card);border:1px solid var(--line);border-radius:14px;overflow:hidden;overflow-anchor:none}
+.list.drop-zone{min-height:48px}
 .row{display:flex;align-items:center;gap:10px;min-height:44px;padding:4px 12px;text-decoration:none;color:var(--ink);-webkit-tap-highlight-color:transparent}
 .row+.row,.panel.in-list+.row,.row+.panel.in-list{border-top:1px solid var(--line)}
 .row:active{background:var(--bg)}
-.row.editable{cursor:pointer;padding-left:4px}
+.row.editable{cursor:pointer;padding:4px 2px;gap:2px;touch-action:pan-y}
+.row.editable .name{flex:1 1 0}
+.row.editable .btn{width:44px;padding:0}
+.archive-row-button{gap:2px;padding:4px 2px}
+.archive-row-button .btn{width:44px;padding:0}
 .row.sel{background:var(--bg)}
 .row.dragging{opacity:.6;background:var(--lime)}
 .group.dragging{opacity:.6}
-.handle{flex:none;width:40px;min-height:44px;border:none;background:none;color:var(--muted);font-size:17px;touch-action:none;cursor:grab}
+.handle{flex:none;width:44px;min-height:44px;border:none;background:none;color:var(--muted);font-size:17px;touch-action:pan-y;cursor:grab}
+body.editing .group h2{touch-action:pan-y;-webkit-user-select:none;user-select:none}
+body.editing .group h2>.spacer{flex:0}
+body.editing .row.editable{-webkit-user-select:none;user-select:none}
+body.editing .group-toggle:disabled{pointer-events:none}
+.drag-placeholder{display:block;min-height:44px;background:var(--lime);border:2px dashed var(--active);border-radius:8px;opacity:.8}
+.empty-list{padding:10px 12px;color:var(--muted);font-size:12px}
 .emoji{font-size:19px;flex:none;width:24px;text-align:center}
 .name{min-width:0;flex:1;font-size:15px;line-height:1.25;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.pinned-indicator{flex:none;color:var(--active);font-size:13px;line-height:1;pointer-events:none}
+.pinned-indicator{flex:none;color:var(--pin-gold);font-size:18px;line-height:1;pointer-events:none}
 .chev{color:var(--muted);font-size:13px;opacity:.6;flex:none}
 .arrow{width:14px;height:14px;opacity:.4;flex:none}
 .disabled{opacity:.55}
@@ -54,7 +67,8 @@ input::placeholder{color:var(--muted);opacity:.7}
 select{flex:1;appearance:none;-webkit-appearance:none}
 .panel{display:grid;gap:8px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px;margin:6px 0}
 .list .panel{border:none;border-radius:0;margin:0;background:var(--bg)}
-.line{display:flex;gap:8px}
+.line{display:flex;gap:8px;flex-wrap:wrap}
+.drag-ghost{position:fixed;z-index:6;pointer-events:none;opacity:.9;background:var(--card);border:2px solid var(--active);border-radius:8px;padding:8px 12px;box-shadow:0 6px 18px #0003;transform:translate(-50%,-50%);white-space:nowrap}
 .btn{flex:none;min-width:44px;min-height:44px;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink);font-size:15px}
 .btn:disabled{opacity:.35;cursor:default}
 .btn-del{color:var(--danger)}
@@ -73,11 +87,11 @@ select{flex:1;appearance:none;-webkit-appearance:none}
 #toast.show{opacity:1}
 @media(max-width:420px){.savebar-inner{flex-wrap:wrap}.savebar-inner #status{flex:1 0 100%;order:1}.savebar-actions{order:2;margin-left:auto}}
 @media(min-width:650px){.list{border-radius:16px}.group-toggle,.group h2>.handle,.group h2>.mini{min-height:30px}.archive-group .group-toggle{min-height:30px}}
-@media(prefers-color-scheme:dark){:root{--bg:#18251f;--ink:#eff1df;--muted:#a2ada2;--card:#223229;--line:#38483b;--active:#e9edb5;--onactive:#243c35;--lime:#35472a;--danger:#e2a493}}
+@media(prefers-color-scheme:dark){:root{--bg:#18251f;--ink:#eff1df;--muted:#a2ada2;--card:#223229;--line:#38483b;--active:#e9edb5;--onactive:#243c35;--lime:#35472a;--danger:#e2a493;--pin-gold:#f3cf5b}}
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*{transition:none!important}}
-html{scroll-behavior:smooth}
+html{scroll-behavior:smooth;overflow-anchor:none}
 </style></head><body><main>
-<button type="button" class="edit-btn" id="editToggle" aria-label="Редактировать список" hidden>✎</button>
+<button type="button" class="edit-btn" id="editToggle" aria-label="Редактировать список" title="Редактировать список" hidden>✎</button>
 <div id="editor-content">
 <div id="focus"></div>
 <div id="groups"><p style="font-size:12px;color:var(--muted)">Загрузка…</p></div>
@@ -86,11 +100,15 @@ html{scroll-behavior:smooth}
 </main>
 <div class="savebar" hidden id="savebar"><div class="savebar-inner"><span id="status" role="status"></span><div class="savebar-actions"><button type="button" class="btn-cancel" id="cancel">Отменить</button><button type="button" class="btn-save" id="save">Сохранить</button></div></div></div>
 <div id="toast" role="status"></div>
-<script src="archive-operations.js"></script><script src="collapse-state.js"></script><script>
+<span id="live" class="sr-only" role="status"></span>
+<script src="archive-operations.js"></script><script src="collapse-state.js"></script><script src="reorder-operations.js"></script><script>
 'use strict';
 const arrowSvg='<svg class="arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M6 18 18 6M6 6h12v12"/></svg>';
 let data=null,sha=null,pristine='',editing=false,dirty=false,saving=false,open=null,collapsedGroups=new Set(),archiveCollapsed=true;
 let resizeObserver=null;
+let renderAnchor=null,restoreFocusKey=null,activeDragCancel=null;
+const itemKeys=new WeakMap();let nextItemKey=1;
+const itemKey=it=>{let key=itemKeys.get(it);if(!key){key='item-'+nextItemKey++;itemKeys.set(it,key)}return key};
 const $=s=>document.querySelector(s);
 const el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e};
 const setDirty=()=>{dirty=true;syncSaveButton()};
@@ -114,8 +132,9 @@ function field(val,ph,label,cls,on){
  i.oninput=()=>{on(i.value);setDirty()};
  return i;
 }
-function btn(text,label,fn,cls,disabled){
+function btn(text,label,fn,cls,disabled,title){
  const b=el('button','btn'+(cls?' '+cls:''),text);b.type='button';b.setAttribute('aria-label',label);
+ b.title=title||label;
  b.disabled=!!disabled;b.onclick=fn;return b;
 }
 const syncSaveButton=()=>{
@@ -132,8 +151,43 @@ if('ResizeObserver' in window){resizeObserver=new ResizeObserver(syncSavebarHeig
 addEventListener('resize',syncSavebarHeight);
 let toastTimer=0;
 function toast(t){const e=$('#toast');e.textContent=t;e.classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>e.classList.remove('show'),2200)}
+// Объявление результата перестановки для screen reader; toggle-пробел
+// заставляет live region озвучивать и повторяющийся текст.
+let liveToggle=false;
+function announce(t){liveToggle=!liveToggle;$('#live').textContent=t+(liveToggle?'':'\u00A0')}
 
+function restoreViewport(){
+ const anchored=!!renderAnchor;
+ if(renderAnchor){
+  const scope=renderAnchor.scope||'all';
+  const prefix=scope==='groups'?'#groups ':scope==='focus'?'#focus-section ':'';
+  const row=[...document.querySelectorAll(prefix+'.row[data-item-key]')].find(e=>e.dataset.itemKey===renderAnchor.key);
+  // Немедленная компенсация без smooth (html scroll-behavior:smooth), чтобы
+  // активная строка сохранила экранную Y-позицию; край документа ограничивает
+  // компенсацию естественным образом.
+  if(row)scrollBy({top:row.getBoundingClientRect().top-renderAnchor.offset,behavior:'instant'});
+ }
+ if(restoreFocusKey){
+  const target=[...document.querySelectorAll('[data-focus-key]')].find(e=>e.dataset.focusKey===restoreFocusKey);
+  if(target){
+   try{target.focus({preventScroll:true})}catch{target.focus()}
+   // Клавиатурные перемещения (End, перенос через select): фокус должен быть
+   // виден, включая зону под savebar. Якорные операции (pin) не трогаем —
+   // их позицию уже выставила компенсация выше.
+   if(!anchored){
+    const r=target.getBoundingClientRect();
+    const bar=$('#savebar');
+    const limit=innerHeight-(bar&&!bar.hidden?bar.offsetHeight:0);
+    if(r.top<0)scrollBy({top:r.top-8,behavior:'instant'});
+    else if(r.bottom>limit)scrollBy({top:r.bottom-limit+8,behavior:'instant'});
+   }
+  }
+  restoreFocusKey=null;
+ }
+ renderAnchor=null;
+}
 function render(){
+ if(activeDragCancel)activeDragCancel();
  document.body.classList.toggle('editing',editing);
  const tg=$('#editToggle');tg.hidden=editing;tg.textContent='✎';
  tg.setAttribute('aria-label',editing?'Закрыть редактор':'Редактировать список');
@@ -141,6 +195,7 @@ function render(){
  syncSaveButton();
  if(editing)$('#toast').classList.remove('show');
  renderFocus();renderGroups();
+ restoreViewport();
 }
 
 function findChat(url){
@@ -159,6 +214,9 @@ function renderFocus(){
  const h=el('h2','sr-only','В фокусе');h.id='focus-label';
  section.append(h);
  const list=el('div','list');
+ list.dataset.groupId='pinned';
+ list.dataset.dropKind='pinned';
+ if(editing)list.classList.add('drop-zone');
  for(const url of data.pinned){
   const chat=findChat(url);
   if(chat)list.append(rowEl(chat.it,chat.g,true));
@@ -169,19 +227,27 @@ function renderFocus(){
 function renderGroups(){
  const root=$('#groups');root.textContent='';
  data.groups.forEach((g,gi)=>{
+  if(!editing&&!g.items.length)return;
   const collapsed=!editing&&collapsedGroups.has(g.id);
   const section=el('section','group'+(collapsed?' collapsed':''));section.id=g.id;
   const h=el('h2');
   if(editing){
-   const hd=el('button','handle','≡');hd.type='button';hd.setAttribute('aria-label','Перетащить группу '+g.name);
-   attachDrag(hd,section,'.group:not(.archive-group)',data.groups);
+   const hd=el('button','handle','≡');hd.type='button';hd.setAttribute('aria-label','Перетащить группу '+g.name);hd.title='Перетащить группу';
+   hd.dataset.focusKey='group:'+g.id;
+   hd.setAttribute('aria-keyshortcuts','ArrowUp ArrowDown Home End');
+   attachDrag(hd,section,{kind:'groups',items:data.groups,model:g,label:()=>g.name||'(группа)'});
    h.append(hd);
+   h.onpointerdown=e=>{
+    if(e.target.closest('button,input,select,a'))return;
+    hd.onpointerdown(e);
+   };
   }
   const toggle=el('button','group-toggle');
   toggle.type='button';
   let listId=GroupCollapseState.listId(gi,data.groups.map(group=>group.id));
   toggle.setAttribute('aria-expanded',String(!collapsed));
   toggle.setAttribute('aria-controls',listId);
+  toggle.dataset.groupId=g.id;
   toggle.disabled=editing;
   const indicator=document.createElementNS('http://www.w3.org/2000/svg','svg');
   indicator.setAttribute('class','collapse-indicator');
@@ -201,24 +267,28 @@ function renderGroups(){
    if(editing)return;
    if(collapsedGroups.has(g.id))collapsedGroups.delete(g.id);else collapsedGroups.add(g.id);
    saveCollapsedGroups();render();
-   document.querySelectorAll('#groups .group-toggle')[gi]?.focus();
+   [...document.querySelectorAll('#groups .group-toggle')].find(button=>button.dataset.groupId===g.id)?.focus();
   };
   h.append(toggle);
   if(editing){
    h.append(el('span','spacer'));
-   const eb=el('button','mini','✎');eb.type='button';eb.setAttribute('aria-label','Настроить группу '+g.name);
+   const eb=el('button','mini','✎');eb.type='button';eb.setAttribute('aria-label','Настроить группу '+g.name);eb.title='Настроить группу';
    eb.onclick=()=>{open=(open&&open.ref===g)?null:{kind:'group',ref:g};render()};
    h.append(eb);
   }
   section.append(h);
   if(editing&&open&&open.ref===g)section.append(groupEditor(g,gi));
   const list=el('div','list');
+  list.dataset.groupId=g.id;
+  list.dataset.dropKind='group';
+  if(editing)list.classList.add('drop-zone');
   for(const it of g.items){
    list.append(rowEl(it,g));
    if(editing&&open&&open.ref===it)list.append(rowEditor(it,g));
   }
   list.id=listId;
-  list.hidden=!g.items.length||collapsed;
+  if(!g.items.length&&editing)list.append(el('div','empty-list','Пока нет чатов — добавьте первый ниже.'));
+  list.hidden=collapsed;
   section.append(list);
   if(editing){
    const add=el('button','add-line','＋ Чат');add.type='button';add.setAttribute('aria-label','Добавить чат в группу '+g.name);
@@ -286,20 +356,47 @@ function renderArchive(root){
 }
 
 function archiveRowEl(entry){
- const row=el(editing?'button':'a','row archive-row'+(editing?' archive-row-button':''));
+ const row=el(editing?'div':'a','row archive-row'+(editing?' archive-row-button':''));
+ // Без hoist сюда if(origin) ниже молча резолвился бы в window.origin и
+ // рисовал нерабочую кнопку восстановления у записей с удалённой группой.
+ const origin=data.groups.find(g=>g.id===entry.groupId);
  if(editing){
-  row.type='button';
+  row.setAttribute('role','group');
+  row.setAttribute('aria-label','Архивная карточка «'+(entry.item[1]||'без названия')+'»');
   if(open&&open.ref===entry)row.classList.add('sel');
-  row.onclick=()=>{open=open&&open.ref===entry?null:{kind:'archive',ref:entry};render()};
  }else{
   row.href=entry.item[3];
  }
  const icon=el('span','emoji',entry.item[0]);
  icon.setAttribute('aria-hidden','true');
  const content=el('span','archive-row-content');
- content.append(el('span','name',entry.item[1]||'(без названия)'));
+ const name=el('span','name',entry.item[1]||'(без названия)');name.title=entry.item[1];content.append(name);
  content.append(el('span','archive-source','Из категории: '+archiveSource(entry)));
  row.append(icon,content);
+ if(editing){
+  if(origin)row.append(btn('↩','Восстановить карточку',()=>{if(ArchiveOperations.restoreItem(data,entry)){open=null;setDirty();render()}},'quick-action',false,'Восстановить'));
+  else row.append(btn('↩','Выбрать категорию для восстановления',()=>{
+   const opening=!(open&&open.ref===entry);
+   open=opening?{kind:'archive',ref:entry}:null;render();
+   if(opening){
+    const panel=document.querySelector('.archive-group .panel.in-list');
+    const target=panel.querySelector('select,.archive-guidance');
+    target.focus({preventScroll:true});
+    const viewport=window.visualViewport;
+    const top=viewport?viewport.offsetTop:0;
+    const bottom=Math.min(top+(viewport?viewport.height:innerHeight),$('#savebar').getBoundingClientRect().top);
+    const rect=panel.getBoundingClientRect(),focusRect=target.getBoundingClientRect();
+    const delta=rect.height<=bottom-top?Math.max(0,rect.bottom-bottom):Math.max(0,focusRect.bottom-bottom);
+    if(delta)scrollBy({top:delta,behavior:'instant'});
+    else if(focusRect.top<top)scrollBy({top:focusRect.top-top,behavior:'instant'});
+   }
+  },'edit-action'));
+  row.append(btn('🗑','Удалить карточку из архива',()=>{
+   if(confirm('Удалить «'+(entry.item[1]||'без названия')+'» из архива Компаса? Разговор в ChatGPT не удалится.')){
+    ArchiveOperations.deleteArchivedItem(data,entry);open=null;setDirty();render();
+   }
+  },'btn-del quick-action',false,'Удалить'));
+ }
  if(!editing)row.insertAdjacentHTML('beforeend',arrowSvg);
  return row;
 }
@@ -323,7 +420,7 @@ function archiveRowEditor(entry){
   }
   line.append(select);
  }else if(!origin){
-  const note=el('span',null,'Сначала создайте категорию для восстановления.');
+  const note=el('span','archive-guidance','Сначала создайте категорию для восстановления.');note.tabIndex=-1;
   note.style.cssText='font-size:12px;color:var(--muted);align-self:center;flex:1';
   line.append(note);
  }
@@ -348,24 +445,51 @@ function saveCollapsedGroups(){
  GroupCollapseState.save(data.groups.map(g=>g.id),collapsedGroups);
 }
 
+function quickArchive(g,it){
+ ArchiveOperations.archiveItem(data,g,it,new Date().toISOString());
+ open=null;setDirty();render();
+}
+function quickDelete(g,it){
+ if(!confirm('Убрать «'+(it[1]||'без названия')+'» из Компаса? Сам чат в ChatGPT не удалится.'))return;
+ g.items.splice(g.items.indexOf(it),1);
+ data.pinned=data.pinned.filter(url=>url!==it[3]);
+ open=null;setDirty();render();
+}
+
 function rowEl(it,g,focused=false){
  const url=it[3];
  const a=el(editing?'div':(url?'a':'div'),'row'+(!editing&&!url?' disabled':''));
  if(editing){
   a.classList.add('editable');
+  a.setAttribute('role','group');
+  a.setAttribute('aria-label','Редактировать «'+(it[1]||'без названия')+'»');
+  a.dataset.chatUrl=it[3]||'new-chat';
+  a.dataset.itemKey=itemKey(it);
   if(!focused&&open&&open.ref===it)a.classList.add('sel');
-  const hd=el('button','handle','≡');hd.type='button';hd.setAttribute('aria-label','Перетащить «'+it[1]+'»');
-  attachDrag(hd,a,'.row',focused?data.pinned:g.items);
+  const hd=el('button','handle','≡');hd.type='button';hd.setAttribute('aria-label','Перетащить «'+it[1]+'»');hd.title='Стрелки ↑↓ также меняют порядок';
+  hd.dataset.focusKey='chat:'+itemKey(it)+':'+(focused?'focus':'group:'+g.id);
+  hd.setAttribute('aria-keyshortcuts','ArrowUp ArrowDown Home End');
+  attachDrag(hd,a,{kind:focused?'pinned':'group',items:focused?data.pinned:g.items,model:focused?url:it,it,label:()=>it[1]||'без названия'});
+  a.onpointerdown=e=>{
+   if(e.target.closest('button,input,select,a,.panel'))return;
+   hd.onpointerdown(e);
+  };
   a.append(hd);
  }else if(url){a.href=url}
  const em=el('span','emoji',it[0]);em.setAttribute('aria-hidden','true');
- a.append(em,el('span','name',it[1]||'(без названия)'));
+ const name=el('span','name',it[1]||'(без названия)');name.title=it[1];
+ a.append(em,name);
  if(editing){
   if(!focused){
-   a.onclick=e=>{if(e.target.closest('.handle,.pin-btn'))return;open=(open&&open.ref===it)?null:{kind:'item',ref:it};render()};
-   const pen=el('span','chev','✎');pen.setAttribute('aria-hidden','true');a.append(pen);
+   const openEditor=()=>{open=(open&&open.ref===it)?null:{kind:'item',ref:it};render()};
+   a.onclick=e=>{if(a._dragMoved){a._dragMoved=false;return}if(e.target.closest('.handle,.pin-btn,.quick-action,.edit-action'))return;openEditor()};
+   const pen=btn('✎','Редактировать «'+(it[1]||'без названия')+'»',openEditor,'edit-action',false,'Редактировать');
+   a.append(pen);
   }
-  a.append(pinButton(it));
+  a.append(pinButton(it,g,focused));
+  const archive=btn('📦','В архив «'+(it[1]||'без названия')+'»',e=>{e.stopPropagation();quickArchive(g,it)},'quick-action',false,'В архив');
+  const remove=btn('🗑','Удалить «'+(it[1]||'без названия')+'» из меню',e=>{e.stopPropagation();quickDelete(g,it)},'btn-del quick-action',false,'Удалить');
+  a.append(archive,remove);
  }else if(url){
   if(data.pinned.includes(url)&&!focused){
    const marker=el('span','pinned-indicator','★');marker.setAttribute('role','img');marker.setAttribute('aria-label','Закреплено');a.append(marker);
@@ -376,22 +500,48 @@ function rowEl(it,g,focused=false){
  return a;
 }
 
-function pinButton(it){
+function pinButton(it,g,focused){
  const pinned=data.pinned.includes(it[3]);
  const b=el('button','btn pin-btn',pinned?'★':'☆');
  b.type='button';b.disabled=!it[3];
  b.setAttribute('aria-label',(pinned?'Открепить «':'Закрепить «')+(it[1]||'без названия')+'»');
  b.setAttribute('aria-pressed',String(pinned));
+ b.dataset.focusKey='pin:'+(focused?'focus:':'group:'+g.id+':')+itemKey(it);
  b.title=pinned?'Открепить':'Закрепить';
- b.onclick=e=>{e.stopPropagation();togglePin(it)};
+ b.onclick=e=>{e.stopPropagation();togglePin(it,focused)};
  return b;
 }
 
-function togglePin(it){
+function togglePin(it,focused){
  if(saving)return;
- const i=data.pinned.indexOf(it[3]);
- if(i<0)data.pinned.push(it[3]);
+ const url=it[3];
+ const source=findChat(url);
+ const unpinning=data.pinned.includes(url);
+ const rowFor=(prefix,key)=>[...document.querySelectorAll(prefix+' .row[data-item-key]')].find(r=>r.dataset.itemKey===key);
+ if(focused&&unpinning){
+  // Строка исчезает из верхнего блока: якорь и фокус — видимый сосед в нём;
+  // если блок пустеет, предсказуемо возвращаемся к исходной карточке группы.
+  const i=data.pinned.indexOf(url);
+  const neighborUrl=i+1<data.pinned.length?data.pinned[i+1]:data.pinned[i-1];
+  const neighbor=neighborUrl?findChat(neighborUrl):null;
+  if(neighbor){
+   const row=rowFor('#focus-section',itemKey(neighbor.it));
+   if(row)renderAnchor={key:itemKey(neighbor.it),scope:'focus',offset:row.getBoundingClientRect().top};
+   restoreFocusKey='pin:focus:'+itemKey(neighbor.it);
+  }else{
+   const row=rowFor('#groups',itemKey(it));
+   if(row)renderAnchor={key:itemKey(it),scope:'groups',offset:row.getBoundingClientRect().top};
+   restoreFocusKey='pin:group:'+source?.g.id+':'+itemKey(it);
+  }
+ }else{
+  const current=rowFor('#groups',itemKey(it));
+  if(current)renderAnchor={key:itemKey(it),scope:'groups',offset:current.getBoundingClientRect().top};
+  restoreFocusKey='pin:group:'+source?.g.id+':'+itemKey(it);
+ }
+ const i=data.pinned.indexOf(url);
+ if(i<0)data.pinned.push(url);
  else data.pinned.splice(i,1);
+ announce(unpinning?'Откреплено':'Закреплено');
  setDirty();render();
 }
 
@@ -407,14 +557,25 @@ function rowEditor(it,g){
  });u.type='url';l2.append(u);
  const l3=el('div','line');
  const sel=el('select');sel.setAttribute('aria-label','Переместить в группу');
+ sel.dataset.focusKey='movesel:'+itemKey(it);
  for(const gg of data.groups){const o=el('option',null,gg.icon+' '+(gg.name||'(группа)'));o.value=gg.id;o.selected=gg===g;sel.append(o)}
  sel.onchange=()=>{
   const to=data.groups.find(x=>x.id===sel.value);
   if(!to||to===g)return;
   g.items.splice(g.items.indexOf(it),1);to.items.push(it);
+  restoreFocusKey='movesel:'+itemKey(it);
+  announce('«'+(it[1]||'без названия')+'»: группа «'+(to.name||'(группа)')+'»');
   setDirty();render();
  };
+ const move=(delta)=>{
+  const i=g.items.indexOf(it),to=i+delta;
+  if(i<0||to<0||to>=g.items.length)return;
+  [g.items[i],g.items[to]]=[g.items[to],g.items[i]];
+  setDirty();restoreFocusKey='chat:'+itemKey(it)+':group:'+g.id;render();
+ };
  l3.append(sel,
+  btn('↑','Переместить чат выше',()=>move(-1),null,g.items.indexOf(it)===0),
+  btn('↓','Переместить чат ниже',()=>move(1),null,g.items.indexOf(it)===g.items.length-1),
   btn('В архив','Переместить чат в архив',()=>{
    ArchiveOperations.archiveItem(data,g,it,new Date().toISOString());
    open=null;setDirty();render();
@@ -442,44 +603,171 @@ function groupEditor(g,gi){
  return p;
 }
 
-// Перетаскивание на нативных pointer events: строки внутри группы и целые
-// группы по странице; порядок фиксируется в состоянии на отпускании.
-// Межгрупповой перенос чата — через select «Переместить».
-function attachDrag(handle,item,selector,items){
- handle.onpointerdown=e=>{
-  if(saving)return;
+// Перетаскивание на нативных pointer events: строки внутри группы и между
+// группами, закрепления в своём списке, целые группы по странице. Одна
+// центральная сессия (pending → active → finished) с идемпотентной уборкой.
+// На touch до удержания жест остаётся нативной прокруткой и tap; после
+// удержания non-passive touchmove запрещает прокрутку и ведёт drag.
+// cfg: kind 'group'|'pinned'|'groups', items, model, it (для строк), label().
+function attachDrag(handle,item,cfg){
+ const isRow=cfg.kind!=='groups';
+ const dropKind=cfg.kind==='pinned'?'pinned':'group';
+ const candidates=parent=>[...parent.children].filter(x=>x!==item&&!x.classList.contains('drag-placeholder')&&x.matches(isRow?'.row':'.group:not(.archive-group)'));
+ const validLists=()=>[...document.querySelectorAll('.drop-zone')].filter(l=>!l.hidden&&!l.closest('.archive-group')&&l.dataset.dropKind===dropKind);
+ handle.onkeydown=e=>{
+  if(saving||!['ArrowUp','ArrowDown','Home','End'].includes(e.key))return;
   e.preventDefault();
-  const box=item.parentElement;
-  for(const x of box.querySelectorAll('.panel'))x.remove();
-  open=null;
-  const els=()=>[...box.children].filter(x=>x.matches(selector));
-  const from=els().indexOf(item);
-  item.classList.add('dragging');
-  try{handle.setPointerCapture(e.pointerId)}catch{}
-  const mv=ev=>{
-   if(saving)return;
-   const y=ev.clientY;
-   if(y<110)scrollBy(0,-10);else if(y>innerHeight-110)scrollBy(0,10);
-   let ref=null;
-   for(const r of els()){if(r===item)continue;const rc=r.getBoundingClientRect();if(y<rc.top+rc.height/2){ref=r;break}}
-   if(!ref){const arr=els(),last=arr[arr.length-1];if(last===item)return;ref=last.nextElementSibling}
-   if(ref!==item&&ref!==item.nextElementSibling)box.insertBefore(item,ref);
+  const to=ReorderOperations.keyboardTarget(e.key,cfg.items.indexOf(cfg.model),cfg.items.length);
+  if(to<0)return;
+  ReorderOperations.applyMove(cfg.items,cfg.items,cfg.model,to);
+  setDirty();restoreFocusKey=handle.dataset.focusKey;
+  announce('«'+cfg.label()+'»: позиция '+(to+1)+' из '+cfg.items.length);
+  render();
+ };
+ handle.onpointerdown=e=>{
+  if(saving||activeDragCancel||e.button!==0)return;
+  // Флаг подавляет только click завершающегося жеста: свежее нажатие
+  // снимает подавление, оставшееся от отменённого/no-op переноса.
+  item._dragMoved=false;
+  const root=document.documentElement,box=item.parentElement;
+  const s={id:e.pointerId,touch:e.pointerType==='touch',x0:e.clientX,y0:e.clientY,x:e.clientX,y:e.clientY,active:false,finished:false,hold:0,raf:0,ghost:null,ph:null};
+  const cleanup=()=>{
+   if(s.finished)return;
+   s.finished=true;
+   clearTimeout(s.hold);cancelAnimationFrame(s.raf);
+   document.removeEventListener('pointermove',onMove);
+   document.removeEventListener('pointerup',onUp);
+   document.removeEventListener('pointercancel',onPointerCancel);
+   document.removeEventListener('keydown',onKey);
+   document.removeEventListener('contextmenu',onContextMenu);
+   document.removeEventListener('touchmove',blockTouch);
+   root.removeEventListener('lostpointercapture',onLost);
+   try{root.releasePointerCapture(s.id)}catch{}
+   if(s.ghost)s.ghost.remove();
+   if(s.ph)s.ph.remove();
+   item.classList.remove('dragging');item.style.display='';
+   activeDragCancel=null;
   };
-  const up=()=>{
-   handle.onpointermove=handle.onpointerup=handle.onpointercancel=null;
-   handle.onlostpointercapture=null;
-   item.classList.remove('dragging');
-   if(saving){render();return}
-   const to=els().indexOf(item);
-   if(to>-1&&to!==from){const [m]=items.splice(from,1);items.splice(to,0,m);setDirty()}
+  // Non-passive слушатель регистрируется уже на pointerdown: Chromium решает
+  // cancelable-судьбу touchmove в начале жеста. До активации не мешаем
+  // нативной прокрутке, после активации запрещаем её preventDefault-ом.
+  const blockTouch=ev=>{if(s.active&&!s.finished&&ev.cancelable)ev.preventDefault()};
+  const onLost=ev=>{if(ev.pointerId===s.id&&s.active)cleanup()};
+  const onKey=ev=>{if(ev.key==='Escape'&&s.active){ev.preventDefault();cleanup();try{handle.focus({preventScroll:true})}catch{}}};
+  const onPointerCancel=ev=>{if(ev.pointerId===s.id)cleanup()};
+  const onContextMenu=ev=>{if(s.active)ev.preventDefault()};
+  // Цель по фактическому верхнему элементу под указателем: savebar, архив и
+  // списки другого вида не принимают placeholder даже как предпросмотр.
+  const hitTarget=(x,y)=>{
+   const hit=document.elementFromPoint(x,y);
+   if(!hit)return null;
+   if(s.ph&&(hit===s.ph||s.ph.contains(hit)))return s.ph.parentElement;
+   if(isRow){const list=hit.closest('.drop-zone');return list&&validLists().includes(list)?list:null}
+   const target=hit.closest('.group');
+   return target&&target!==item&&!target.classList.contains('archive-group')&&box.contains(target)?box:null;
+  };
+  const placeAt=(container,y)=>{
+   let ref=null;
+   for(const c of candidates(container)){const r=c.getBoundingClientRect();if(y<r.top+r.height/2){ref=c;break}}
+   if(!ref)ref=container.querySelector(isRow?':scope > .empty-list':':scope > .add-line');
+   if(ref)container.insertBefore(s.ph,ref);else container.append(s.ph);
+  };
+  const resolveDrop=()=>{
+   const parent=s.ph&&s.ph.parentElement;
+   if(!parent)return null;
+   let index=0;
+   for(const child of parent.children){
+    if(child===s.ph)break;
+    if(child!==item&&!child.classList.contains('drag-placeholder')&&child.matches(isRow?'.row':'.group:not(.archive-group)'))index++;
+   }
+   if(!isRow){
+    if(parent!==box)return null;
+    return {items:data.groups,index,focusKey:'group:'+cfg.model.id,text:'Группа «'+cfg.label()+'»: позиция '+(index+1)+' из '+data.groups.length};
+   }
+   if(!validLists().includes(parent))return null;
+   const pinnedTarget=parent.dataset.dropKind==='pinned';
+   const targetGroup=pinnedTarget?null:data.groups.find(g=>g.id===parent.dataset.groupId);
+   const targetItems=pinnedTarget?data.pinned:targetGroup?.items;
+   if(!targetItems)return null;
+   return {
+    items:targetItems,index,
+    focusKey:'chat:'+itemKey(cfg.it)+':'+(pinnedTarget?'focus':'group:'+parent.dataset.groupId),
+    text:'«'+cfg.label()+'»: '+(pinnedTarget?'в фокусе':'группа «'+(targetGroup.name||'(группа)')+'»')+', позиция '+(index+1),
+   };
+  };
+  // Автопрокрутка у краёв видимой области (учитывая savebar) при неподвижном
+  // указателе: мгновенный scroll и пересчёт цели, RAF отменяется в cleanup.
+  const autoscroll=()=>{
+   if(s.finished||!s.active)return;
+   const bar=$('#savebar');
+   const limit=innerHeight-(bar&&!bar.hidden?bar.offsetHeight:0);
+   const delta=s.y<100?-11:s.y>limit-70?11:0;
+   if(delta){
+    const before=scrollY;
+    scrollBy({top:delta,behavior:'instant'});
+    if(scrollY!==before){const t=hitTarget(s.x,s.y);if(t)placeAt(t,s.y)}
+   }
+   s.raf=requestAnimationFrame(autoscroll);
+  };
+  const activate=()=>{
+   if(s.active||s.finished)return;
+   s.active=true;clearTimeout(s.hold);
+   item._dragMoved=true;
+   s.ph=el(isRow?'div':'section',(isRow?'row ':'')+'drag-placeholder');
+   s.ph.style.height=item.getBoundingClientRect().height+'px';
+   s.ph.setAttribute('aria-hidden','true');
+   item.parentElement.insertBefore(s.ph,item.nextSibling);
+   s.ghost=el('div','drag-ghost',cfg.label()||'Перемещение');
+   s.ghost.style.left=s.x+'px';s.ghost.style.top=s.y+'px';
+   document.body.append(s.ghost);
+   item.classList.add('dragging');item.style.display='none';
+   try{root.setPointerCapture(s.id)}catch{}
+   root.addEventListener('lostpointercapture',onLost);
+   s.raf=requestAnimationFrame(autoscroll);
+  };
+  const onMove=ev=>{
+   if(ev.pointerId!==s.id)return;
+   s.x=ev.clientX;s.y=ev.clientY;
+   if(!s.active){
+    if(Math.hypot(s.x-s.x0,s.y-s.y0)<6)return;
+    if(s.touch){cleanup();return} // движение до удержания — нативная прокрутка
+    activate();
+   }
+   if(s.finished||saving)return;
+   s.ghost.style.left=s.x+'px';s.ghost.style.top=s.y+'px';
+   const t=hitTarget(s.x,s.y);
+   if(t)placeAt(t,s.y);
+  };
+  const onUp=ev=>{
+   if(ev.pointerId!==s.id)return;
+   if(!s.active){cleanup();return} // обычный tap/click без drag
+   const t=hitTarget(ev.clientX,ev.clientY);
+   if(t)placeAt(t,ev.clientY);
+   const drop=t?resolveDrop():null;
+   cleanup();
+   if(!drop)return; // отпускание вне допустимой цели: данные не меняются
+   if(!ReorderOperations.applyMove(cfg.items,drop.items,cfg.model,drop.index))return; // no-op
+   setDirty();
+   restoreFocusKey=drop.focusKey;
+   announce(drop.text);
    render();
   };
-  handle.onpointermove=mv;handle.onpointerup=up;handle.onpointercancel=up;handle.onlostpointercapture=up;
+  document.addEventListener('pointermove',onMove);
+  document.addEventListener('pointerup',onUp);
+  document.addEventListener('pointercancel',onPointerCancel);
+  document.addEventListener('keydown',onKey);
+  document.addEventListener('contextmenu',onContextMenu);
+  if(s.touch){
+   document.addEventListener('touchmove',blockTouch,{passive:false});
+   s.hold=setTimeout(activate,300);
+  }
+  activeDragCancel=cleanup;
  };
 }
 
 function cancelEditing(){
  if(!editing||saving)return;
+ if(activeDragCancel)activeDragCancel();
  if(dirty&&!confirm('Выйти без сохранения? Изменения будут потеряны.'))return;
  data=JSON.parse(pristine);dirty=false;open=null;editing=false;
  saveCollapsedGroups();
@@ -498,6 +786,7 @@ $('#cancel').onclick=cancelEditing;
 
 $('#save').onclick=async()=>{
  if(!data||!editing||!dirty||saving)return;
+ if(activeDragCancel)activeDragCancel();
  const restoreSaveFocus=document.activeElement===$('#save');
  let reloadButton=null;
  saving=true;
