@@ -888,6 +888,43 @@ test('keyboard: End уводит фокус в видимую область (en
   assert.equal(visible, true, 'сфокусированная ручка видна выше savebar');
 });
 
+test('tooltips: краткие названия действий и контекстные доступные имена', async () => {
+  await enterEdit();
+  const actual = await cdp.eval(`(()=>{
+    const fields=row=>[...row.querySelectorAll('button:not(.handle)')].map(b=>[b.title,b.getAttribute('aria-label')]);
+    const rows=document.querySelectorAll('${G('rabota')} > .row');
+    const pinned=document.querySelector('#focus-section .row');
+    const archive=[...document.querySelectorAll('.archive-row-button')];
+    return {
+      ordinary:fields(rows[0]), pinnedInGroup:fields(rows[1]), pinned:fields(pinned),
+      name:rows[0].querySelector('.name').title,
+      archive:archive.map(fields),
+    };
+  })()`);
+  assert.deepEqual(actual.ordinary, [
+    ['Редактировать', 'Редактировать «Работа 1»'],
+    ['Закрепить', 'Закрепить «Работа 1»'],
+    ['В архив', 'В архив «Работа 1»'],
+    ['Удалить', 'Удалить «Работа 1» из меню'],
+  ]);
+  assert.deepEqual(actual.pinnedInGroup, [
+    ['Редактировать', 'Редактировать «Работа 2»'],
+    ['Открепить', 'Открепить «Работа 2»'],
+    ['В архив', 'В архив «Работа 2»'],
+    ['Удалить', 'Удалить «Работа 2» из меню'],
+  ]);
+  assert.deepEqual(actual.pinned, [
+    ['Открепить', 'Открепить «Работа 2»'],
+    ['В архив', 'В архив «Работа 2»'],
+    ['Удалить', 'Удалить «Работа 2» из меню'],
+  ]);
+  assert.equal(actual.name, 'Работа 1');
+  assert.deepEqual(actual.archive, [
+    [['Восстановить', 'Восстановить карточку'], ['Удалить', 'Удалить карточку из архива']],
+    [['Выбрать категорию для восстановления', 'Выбрать категорию для восстановления'], ['Удалить', 'Удалить карточку из архива']],
+  ]);
+});
+
 test('polish: строки, длинная группа и подсказки на 320/390 в обеих темах', async () => {
   for (const width of [320, 390, 800]) {
     for (const dark of [false, true]) {

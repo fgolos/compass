@@ -132,9 +132,9 @@ function field(val,ph,label,cls,on){
  i.oninput=()=>{on(i.value);setDirty()};
  return i;
 }
-function btn(text,label,fn,cls,disabled){
+function btn(text,label,fn,cls,disabled,title){
  const b=el('button','btn'+(cls?' '+cls:''),text);b.type='button';b.setAttribute('aria-label',label);
- b.title=label;
+ b.title=title||label;
  b.disabled=!!disabled;b.onclick=fn;return b;
 }
 const syncSaveButton=()=>{
@@ -374,7 +374,7 @@ function archiveRowEl(entry){
  content.append(el('span','archive-source','Из категории: '+archiveSource(entry)));
  row.append(icon,content);
  if(editing){
-  if(origin)row.append(btn('↩','Восстановить карточку',()=>{if(ArchiveOperations.restoreItem(data,entry)){open=null;setDirty();render()}},'quick-action'));
+  if(origin)row.append(btn('↩','Восстановить карточку',()=>{if(ArchiveOperations.restoreItem(data,entry)){open=null;setDirty();render()}},'quick-action',false,'Восстановить'));
   else row.append(btn('↩','Выбрать категорию для восстановления',()=>{
    const opening=!(open&&open.ref===entry);
    open=opening?{kind:'archive',ref:entry}:null;render();
@@ -395,7 +395,7 @@ function archiveRowEl(entry){
    if(confirm('Удалить «'+(entry.item[1]||'без названия')+'» из архива Компаса? Разговор в ChatGPT не удалится.')){
     ArchiveOperations.deleteArchivedItem(data,entry);open=null;setDirty();render();
    }
-  },'btn-del quick-action'));
+  },'btn-del quick-action',false,'Удалить'));
  }
  if(!editing)row.insertAdjacentHTML('beforeend',arrowSvg);
  return row;
@@ -483,12 +483,12 @@ function rowEl(it,g,focused=false){
   if(!focused){
    const openEditor=()=>{open=(open&&open.ref===it)?null:{kind:'item',ref:it};render()};
    a.onclick=e=>{if(a._dragMoved){a._dragMoved=false;return}if(e.target.closest('.handle,.pin-btn,.quick-action,.edit-action'))return;openEditor()};
-   const pen=btn('✎','Редактировать «'+(it[1]||'без названия')+'»',openEditor,'edit-action');
+   const pen=btn('✎','Редактировать «'+(it[1]||'без названия')+'»',openEditor,'edit-action',false,'Редактировать');
    a.append(pen);
   }
   a.append(pinButton(it,g,focused));
-  const archive=btn('📦','В архив «'+(it[1]||'без названия')+'»',e=>{e.stopPropagation();quickArchive(g,it)},'quick-action');
-  const remove=btn('🗑','Удалить «'+(it[1]||'без названия')+'» из меню',e=>{e.stopPropagation();quickDelete(g,it)},'btn-del quick-action');
+  const archive=btn('📦','В архив «'+(it[1]||'без названия')+'»',e=>{e.stopPropagation();quickArchive(g,it)},'quick-action',false,'В архив');
+  const remove=btn('🗑','Удалить «'+(it[1]||'без названия')+'» из меню',e=>{e.stopPropagation();quickDelete(g,it)},'btn-del quick-action',false,'Удалить');
   a.append(archive,remove);
  }else if(url){
   if(data.pinned.includes(url)&&!focused){
