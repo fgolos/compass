@@ -299,6 +299,47 @@ test('collapse all: 44px adjacent controls and accessible bottom space across th
   }
 });
 
+test('collapse all: SVG path bounds stay centered in both states on mobile and desktop', async () => {
+  for (const width of [390, 800]) {
+    await cdp.eval(`localStorage.setItem('compass.collapsed-groups.v1','[]')`);
+    await reset({ width, height: width === 390 ? 844 : 1200, mobile: width < 650 });
+    const measureCenter = async () => cdp.eval(`(()=>{
+      const button=document.querySelector('#collapseAll');
+      const svg=button.querySelector('svg');
+      const paths=[...svg.querySelectorAll('path')];
+      const boxes=paths.map(path=>path.getBBox());
+      const left=Math.min(...boxes.map(box=>box.x));
+      const top=Math.min(...boxes.map(box=>box.y));
+      const right=Math.max(...boxes.map(box=>box.x+box.width));
+      const bottom=Math.max(...boxes.map(box=>box.y+box.height));
+      const center=new DOMPoint((left+right)/2,(top+bottom)/2).matrixTransform(svg.getScreenCTM());
+      const rect=button.getBoundingClientRect();
+      return {
+        dx:center.x-(rect.left+rect.width/2),
+        dy:center.y-(rect.top+rect.height/2),
+        width:rect.width,
+        height:rect.height,
+      };
+    })()`);
+    const assertCentered = async (state) => {
+      const geometry = await measureCenter();
+      assert.equal(geometry.width, 44, `${width}px ${state}: button width`);
+      assert.equal(geometry.height, 44, `${width}px ${state}: button height`);
+      assert.ok(Math.abs(geometry.dx) <= 1, `${width}px ${state}: horizontal offset ${geometry.dx}px`);
+      assert.ok(Math.abs(geometry.dy) <= 1, `${width}px ${state}: vertical offset ${geometry.dy}px`);
+      if (process.argv.includes('--screenshots')) {
+        await cdp.screenshot(path.join(screenshotDir, `collapse-all-${width}-${state}.png`));
+      }
+    };
+
+    await assertCentered('collapse');
+    await cdp.clickSelector('#collapseAll');
+    const expandedTitle = await cdp.eval(`document.querySelector('#collapseAll').title`);
+    assert.equal(expandedTitle, 'Развернуть все категории', `${width}px toggle did not enter expand state`);
+    await assertCentered('expand');
+  }
+});
+
 test('drag placeholder: all four dashed borders survive row, panel, group, empty and pinned insertions', async () => {
   await enterEdit();
   await dragToRow(G('rabota'), 0, G('rabota'), 1, 0.9, 'after regular row', 'drag-placeholder-after-row.png');

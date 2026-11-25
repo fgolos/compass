@@ -93,7 +93,7 @@ select{flex:1;appearance:none;-webkit-appearance:none}
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*{transition:none!important}}
 html{scroll-behavior:smooth;overflow-anchor:none}
 </style></head><body><main>
-<div class="view-actions" id="viewActions" hidden><button type="button" class="edit-btn collapse-all-btn" id="collapseAll" aria-label="Свернуть все категории" title="Свернуть все категории"><svg class="collapse-all-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m7 14 5-5 5 5"/><path d="m7 20 5-5 5 5"/></svg></button><button type="button" class="edit-btn" id="editToggle" aria-label="Редактировать список" title="Редактировать список" hidden>✎</button></div>
+<div class="view-actions" id="viewActions" hidden><button type="button" class="edit-btn collapse-all-btn" id="collapseAll" aria-label="Свернуть все категории" title="Свернуть все категории"><svg class="collapse-all-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M7 11.5 12 6.5 17 11.5"/><path d="M7 17.5 12 12.5 17 17.5"/></svg></button><button type="button" class="edit-btn" id="editToggle" aria-label="Редактировать список" title="Редактировать список" hidden>✎</button></div>
 <div id="editor-content">
 <div id="focus"></div>
 <div id="groups"><p style="font-size:12px;color:var(--muted)">Загрузка…</p></div>
@@ -456,7 +456,7 @@ function syncCollapseControl(){
  button.setAttribute('aria-label',label);
  button.title=label;
  const paths=button.querySelectorAll('path');
- const directions=expand?['m7 4 5 5 5-5','m7 10 5 5 5-5']:['m7 14 5-5 5 5','m7 20 5-5 5 5'];
+ const directions=expand?['M7 6.5 12 11.5 17 6.5','M7 12.5 12 17.5 17 12.5']:['M7 11.5 12 6.5 17 11.5','M7 17.5 12 12.5 17 17.5'];
  paths.forEach((path,index)=>path.setAttribute('d',directions[index]));
  button.hidden=editing||groupIds.length===0;
  $('#viewActions').hidden=editing;
