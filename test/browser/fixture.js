@@ -24,7 +24,7 @@ function buildFixture() {
   return {
     projects: [['🧪', 'Тестовый проект', 'https://chatgpt.com/g/test-project']],
     groups,
-    pinned: [url('ra-2'), url('do-1'), url('uc-3')],
+    pinned: [url('ra-2'), url('do-1'), url('uc-3'), url('ho-1'), url('zd-2')],
     archive: [
       {
         item: ['🗄', 'Архивный с группой', '', url('arh-1')],

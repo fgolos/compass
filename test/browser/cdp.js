@@ -165,8 +165,10 @@ class Cdp {
     }
   }
 
-  async key(key, code, keyCode) {
-    await this.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key, code, windowsVirtualKeyCode: keyCode, nativeVirtualKeyCode: keyCode });
+  async key(key, code, keyCode, text) {
+    // text ('\r' для Enter) нужен, чтобы сработала нативная активация кнопок.
+    const type = text ? 'keyDown' : 'rawKeyDown';
+    await this.send('Input.dispatchKeyEvent', { type, key, code, windowsVirtualKeyCode: keyCode, nativeVirtualKeyCode: keyCode, text });
     await this.send('Input.dispatchKeyEvent', { type: 'keyUp', key, code, windowsVirtualKeyCode: keyCode, nativeVirtualKeyCode: keyCode });
     await sleep(60);
   }

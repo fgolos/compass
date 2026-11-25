@@ -30,7 +30,7 @@ body.editing .edit-btn{display:none}
 .pin-btn[aria-pressed="true"]{color:var(--active);background:var(--lime)}
 .count{flex:none;font-weight:400;margin-left:auto;opacity:.85}
 .spacer{flex:1}
-.mini{min-width:44px;min-height:40px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--muted);font-size:13px;letter-spacing:0}
+.mini{min-width:44px;min-height:44px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--muted);font-size:13px;letter-spacing:0}
 .list{background:var(--card);border:1px solid var(--line);border-radius:14px;overflow:hidden;overflow-anchor:none}
 .list.drop-zone{min-height:48px}
 .row{display:flex;align-items:center;gap:10px;min-height:44px;padding:4px 12px;text-decoration:none;color:var(--ink);-webkit-tap-highlight-color:transparent}
@@ -150,6 +150,7 @@ let liveToggle=false;
 function announce(t){liveToggle=!liveToggle;$('#live').textContent=t+(liveToggle?'':'\u00A0')}
 
 function restoreViewport(){
+ const anchored=!!renderAnchor;
  if(renderAnchor){
   const scope=renderAnchor.scope||'all';
   const prefix=scope==='groups'?'#groups ':scope==='focus'?'#focus-section ':'';
@@ -161,7 +162,19 @@ function restoreViewport(){
  }
  if(restoreFocusKey){
   const target=[...document.querySelectorAll('[data-focus-key]')].find(e=>e.dataset.focusKey===restoreFocusKey);
-  if(target){try{target.focus({preventScroll:true})}catch{target.focus()}}
+  if(target){
+   try{target.focus({preventScroll:true})}catch{target.focus()}
+   // Клавиатурные перемещения (End, перенос через select): фокус должен быть
+   // виден, включая зону под savebar. Якорные операции (pin) не трогаем —
+   // их позицию уже выставила компенсация выше.
+   if(!anchored){
+    const r=target.getBoundingClientRect();
+    const bar=$('#savebar');
+    const limit=innerHeight-(bar&&!bar.hidden?bar.offsetHeight:0);
+    if(r.top<0)scrollBy({top:r.top-8,behavior:'instant'});
+    else if(r.bottom>limit)scrollBy({top:r.bottom-limit+8,behavior:'instant'});
+   }
+  }
   restoreFocusKey=null;
  }
  renderAnchor=null;
@@ -337,11 +350,13 @@ function renderArchive(root){
 
 function archiveRowEl(entry){
  const row=el(editing?'div':'a','row archive-row'+(editing?' archive-row-button':''));
+ // Без hoist сюда if(origin) ниже молча резолвился бы в window.origin и
+ // рисовал нерабочую кнопку восстановления у записей с удалённой группой.
+ const origin=data.groups.find(g=>g.id===entry.groupId);
  if(editing){
   row.setAttribute('role','group');
   row.setAttribute('aria-label','Архивная карточка «'+(entry.item[1]||'без названия')+'»');
   if(open&&open.ref===entry)row.classList.add('sel');
-  const origin=data.groups.find(g=>g.id===entry.groupId);
   const configure=btn(origin?'✎':'Восстановить…',origin?'Настроить архивную карточку':'Выбрать категорию для восстановления',()=>{open=open&&open.ref===entry?null:{kind:'archive',ref:entry};render()},'edit-action');
   row.append(configure);
  }else{
@@ -589,6 +604,9 @@ function attachDrag(handle,item,cfg){
  };
  handle.onpointerdown=e=>{
   if(saving||activeDragCancel||e.button!==0)return;
+  // Флаг подавляет только click завершающегося жеста: свежее нажатие
+  // снимает подавление, оставшееся от отменённого/no-op переноса.
+  item._dragMoved=false;
   const root=document.documentElement,box=item.parentElement;
   const s={id:e.pointerId,touch:e.pointerType==='touch',x0:e.clientX,y0:e.clientY,x:e.clientX,y:e.clientY,active:false,finished:false,hold:0,raf:0,ghost:null,ph:null};
   const cleanup=()=>{
@@ -613,7 +631,7 @@ function attachDrag(handle,item,cfg){
   // нативной прокрутке, после активации запрещаем её preventDefault-ом.
   const blockTouch=ev=>{if(s.active&&!s.finished&&ev.cancelable)ev.preventDefault()};
   const onLost=ev=>{if(ev.pointerId===s.id&&s.active)cleanup()};
-  const onKey=ev=>{if(ev.key==='Escape'&&s.active){ev.preventDefault();cleanup()}};
+  const onKey=ev=>{if(ev.key==='Escape'&&s.active){ev.preventDefault();cleanup();try{handle.focus({preventScroll:true})}catch{}}};
   const onPointerCancel=ev=>{if(ev.pointerId===s.id)cleanup()};
   const onContextMenu=ev=>{if(s.active)ev.preventDefault()};
   // Цель по фактическому верхнему элементу под указателем: savebar, архив и

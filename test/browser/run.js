@@ -31,12 +31,15 @@ let fixtureFile = '';
 
 // --- Помощники страницы ---
 
-function writeFixture() {
-  fs.writeFileSync(fixtureFile, JSON.stringify(buildFixture(), null, 2) + '\n', 'utf8');
+function writeFixture(mutate) {
+  const fixture = buildFixture();
+  if (mutate) mutate(fixture);
+  fs.writeFileSync(fixtureFile, JSON.stringify(fixture, null, 2) + '\n', 'utf8');
 }
 
-async function reset({ width = 800, height = 1200, mobile = false } = {}) {
-  writeFixture();
+async function reset({ width = 800, height = 1200, mobile = false, mutate } = {}) {
+  writeFixture(mutate);
+  cdp.dialogAction = 'accept';
   await cdp.setViewport(width, height, { mobile });
   await cdp.navigate(BASE);
   await cdp.waitFor(`(()=>{try{return !!data&&!!document.querySelector('#groups .group')}catch{return false}})()`, 5000);
@@ -86,6 +89,33 @@ async function rowTopByName(name) {
     const r=rows.find(x=>x.querySelector('.name')?.textContent===${S(name)});
     return r?r.getBoundingClientRect().top:null;
   })()`);
+}
+
+// Прокрутить группу к верху видимой области (touch-тесты: с 5 закреплениями
+// «Работа» при 390px уходит ниже сгиба).
+async function scrollGroupToTop(id, offset = 90) {
+  const top = await cdp.eval(`document.getElementById(${S(id)}).getBoundingClientRect().top+scrollY`);
+  await scrollTo(Math.max(0, top - offset));
+}
+
+// Центр элемента, возвращаемого произвольным JS-выражением.
+async function centerExpr(expr) {
+  const rect = await cdp.eval(`(()=>{const el=${expr};if(!el)return null;const b=el.getBoundingClientRect();return {x:b.left+b.width/2,y:b.top+b.height/2,top:b.top,h:b.height,bottom:b.bottom}})()`);
+  if (!rect) throw new Error(`Элемент не найден: ${expr}`);
+  return rect;
+}
+
+// Ждать, пока автопрокрутка дойдёт до упора (scrollY перестанет меняться).
+async function waitScrollStable(maxMs = 12000) {
+  let last = -1;
+  const t0 = Date.now();
+  while (Date.now() - t0 < maxMs) {
+    const y = await scrollY();
+    if (y === last) return y;
+    last = y;
+    await sleep(250);
+  }
+  return last;
 }
 
 async function noDragLeftovers() {
@@ -160,7 +190,7 @@ test('mouse: перенос между группами в середину со
   assert.deepEqual(st.groups[0].items, [u('ra-1'), u('ra-3'), u('ra-4'), u('ra-5'), u('ra-6')]);
   assert.deepEqual(st.groups[1].items, [u('do-1'), u('ra-2'), u('do-2'), u('do-3'), u('do-4')]);
   assert.ok(st.pinned.includes(u('ra-2')), 'pin сохраняется при переносе');
-  assert.deepEqual(st.pinned, [u('ra-2'), u('do-1'), u('uc-3')], 'порядок pinned не меняется');
+  assert.deepEqual(st.pinned, [u('ra-2'), u('do-1'), u('uc-3'), u('ho-1'), u('zd-2')], 'порядок pinned не меняется');
   await noDragLeftovers();
 });
 
@@ -183,8 +213,23 @@ test('mouse: порядок закреплений меняется в своё�
   const dst = await rowPart('#focus-section .list', 2, 'row');
   await cdp.mouseDrag(src.x, src.y, dst.x, dst.top + dst.h * 0.9, { steps: 10 });
   const st = await state();
-  assert.deepEqual(st.pinned, [u('do-1'), u('uc-3'), u('ra-2')]);
+  assert.deepEqual(st.pinned, [u('do-1'), u('uc-3'), u('ra-2'), u('ho-1'), u('zd-2')]);
   assert.deepEqual(st.groups[0].items, [u('ra-1'), u('ra-2'), u('ra-3'), u('ra-4'), u('ra-5'), u('ra-6')], 'группы не изменились');
+  await noDragLeftovers();
+});
+
+test('mouse: закрепление из первой позиции в последнюю и обратно одним жестом', async () => {
+  await enterEdit();
+  const first = await rowPart('#focus-section .list', 0, 'name');
+  const last = await rowPart('#focus-section .list', 4, 'row');
+  await cdp.mouseDrag(first.x, first.y, last.x, last.top + last.h * 0.9, { steps: 14 });
+  let st = await state();
+  assert.deepEqual(st.pinned, [u('do-1'), u('uc-3'), u('ho-1'), u('zd-2'), u('ra-2')], 'закрепление в конец через 4 позиции');
+  const cur = await rowPart('#focus-section .list', 4, 'name');
+  const top0 = await rowPart('#focus-section .list', 0, 'row');
+  await cdp.mouseDrag(cur.x, cur.y, top0.x, top0.top + top0.h * 0.1, { steps: 14 });
+  st = await state();
+  assert.deepEqual(st.pinned, [u('ra-2'), u('do-1'), u('uc-3'), u('ho-1'), u('zd-2')], 'возврат наверх');
   await noDragLeftovers();
 });
 
@@ -339,6 +384,8 @@ test('keyboard: перенос через select сохраняет фокус �
 
 test('touch: вертикальное движение до удержания остаётся нативной прокруткой', { mobile: true }, async () => {
   await enterEdit();
+  await scrollGroupToTop('rabota');
+  const y0 = await scrollY();
   const r = await rowPart(G('rabota'), 3, 'name');
   await cdp.touch('touchStart', [{ x: r.x, y: r.y }]);
   await cdp.touchMoveSeq(r.x, r.y, r.x, r.y - 200, 12);
@@ -346,7 +393,7 @@ test('touch: вертикальное движение до удержания �
   await cdp.touch('touchEnd', []);
   await sleep(150);
   assert.equal(ghostDuring, false, 'drag не начинается при прокрутке до удержания');
-  assert.ok((await scrollY()) > 50, 'страница прокрутилась нативно');
+  assert.ok((await scrollY()) > y0 + 50, 'страница прокрутилась нативно');
   const st = await state();
   assert.equal(st.dirty, false);
   await noDragLeftovers();
@@ -354,6 +401,7 @@ test('touch: вертикальное движение до удержания �
 
 test('touch: удержание запускает drag, прокрутка подавлена, drop применяется', { mobile: true }, async () => {
   await enterEdit();
+  await scrollGroupToTop('rabota');
   const src = await rowPart(G('rabota'), 0, 'name');
   await cdp.touch('touchStart', [{ x: src.x, y: src.y }]);
   await sleep(400); // удержание 300мс + запас
@@ -373,6 +421,7 @@ test('touch: удержание запускает drag, прокрутка по
 
 test('touch: tap по названию открывает редактор', { mobile: true }, async () => {
   await enterEdit();
+  await scrollGroupToTop('rabota');
   const r = await rowPart(G('rabota'), 1, 'name');
   await cdp.touch('touchStart', [{ x: r.x, y: r.y }]);
   await sleep(50);
@@ -424,7 +473,7 @@ test('anchor: unpin из верхнего блока держит видимог
   })()`);
   await sleep(150);
   const st = await state();
-  assert.deepEqual(st.pinned, [u('ra-2'), u('uc-3')]);
+  assert.deepEqual(st.pinned, [u('ra-2'), u('uc-3'), u('ho-1'), u('zd-2')]);
   const neighborAfter = await cdp.eval(`(()=>{
     const rows=[...document.querySelectorAll('#focus-section .row')];
     return rows[1].getBoundingClientRect().top;
@@ -450,7 +499,7 @@ test('save: порядок после drag сохраняется в файл; c
   await cdp.waitFor(`!editing&&!dirty`, 5000);
   const saved = JSON.parse(fs.readFileSync(fixtureFile, 'utf8'));
   assert.deepEqual(saved.groups[0].items.map((it) => it[3]).at(-1), u('ra-1'), 'порядок сохранён в файл');
-  assert.deepEqual(saved.pinned, [u('ra-2'), u('do-1'), u('uc-3')]);
+  assert.deepEqual(saved.pinned, [u('ra-2'), u('do-1'), u('uc-3'), u('ho-1'), u('zd-2')]);
   assert.equal(saved.archive.length, 2, 'архив не тронут');
   // Cancel: новое изменение откатывается (confirm принимается автоматически).
   await enterEdit();
@@ -494,40 +543,44 @@ test('mouse: потеря capture и второй указатель не лом
   assert.deepEqual(st.groups[0].items[0], u('ra-1'));
 });
 
-test('compact 320: контролы ≥44px, строки и панели без наложений и overflow', { mobile: true, width: 320, height: 568 }, async () => {
+const rectCheckExpr = `(()=>{
+  const out=[];
+  const vw=document.documentElement.clientWidth;
+  if(document.documentElement.scrollWidth>vw)out.push('горизонтальный overflow '+(document.documentElement.scrollWidth-vw)+'px');
+  for(const b of document.querySelectorAll('button,select,input')){
+    if(b.closest('[hidden]')||(b.disabled&&b.matches('.group-toggle')))continue;
+    const r=b.getBoundingClientRect();
+    if(!r.width&&!r.height)continue;
+    const tag=(b.className||b.tagName)+' «'+(b.textContent||'').trim().slice(0,12)+'»';
+    if(r.height<43.5)out.push(tag+' высота '+Math.round(r.height));
+    if(r.width<43.5&&!b.matches('select,input'))out.push(tag+' ширина '+Math.round(r.width));
+    if(r.right>vw+0.5)out.push(tag+' выходит за правый край');
+    if(r.left<-0.5)out.push(tag+' выходит за левый край');
+    const list=b.closest('.list');
+    if(list){
+      const lr=list.getBoundingClientRect();
+      if(r.right>lr.right+0.5||r.left<lr.left-0.5)out.push(tag+' выходит за контейнер .list');
+    }
+  }
+  return out;
+})()`;
+
+test('compact 320: контролы ≥44px, в пределах .list, без наложений и overflow', { mobile: true, width: 320, height: 568 }, async () => {
   await enterEdit();
-  // Открываем редактор карточки и архивную панель, чтобы проверить и их.
+  // Проход 1: открыт редактор обычной карточки (строка видима на экране).
+  await scrollGroupToTop('rabota');
   const r = await rowPart(G('rabota'), 0, 'name');
   await cdp.click(r.x, r.y);
   await cdp.waitFor(`!!document.querySelector('.panel.in-list')`);
-  const problems = await cdp.eval(`(()=>{
-    const out=[];
-    const vw=document.documentElement.clientWidth;
-    if(document.documentElement.scrollWidth>vw)out.push('горизонтальный overflow '+(document.documentElement.scrollWidth-vw)+'px');
-    for(const b of document.querySelectorAll('button,select,input')){
-      if(b.closest('[hidden]')||b.disabled&&b.matches('.group-toggle'))continue;
-      const r=b.getBoundingClientRect();
-      if(!r.width&&!r.height)continue;
-      if(r.height<44-0.5&&!b.matches('.mini'))out.push((b.className||b.tagName)+' высота '+Math.round(r.height));
-      if(r.width<44-0.5&&!b.matches('.mini,select,input'))out.push((b.className||b.tagName)+' ширина '+Math.round(r.width));
-      if(r.right>vw+0.5)out.push((b.className||b.tagName)+' выходит за правый край');
-      if(r.left<-0.5)out.push((b.className||b.tagName)+' выходит за левый край');
-    }
-    return out;
+  assert.deepEqual(await cdp.eval(rectCheckExpr), [], 'контролы с открытым редактором карточки');
+  // Проход 2: открыта панель архивной карточки без исходной группы (select категории).
+  await cdp.eval(`(()=>{
+    const row=[...document.querySelectorAll('.archive-group .row')].find(x=>x.querySelector('.name')?.textContent==='Архивный без группы');
+    row.scrollIntoView({block:'center',behavior:'instant'});
+    row.querySelector('.edit-action').click();
   })()`);
-  assert.deepEqual(problems, [], 'контролы 44px и без выхода за край');
-  // Архивные строки: кнопки видимы и не уже 44px.
-  const archProblems = await cdp.eval(`(()=>{
-    const out=[];
-    const vw=document.documentElement.clientWidth;
-    for(const b of document.querySelectorAll('.archive-row button')){
-      const r=b.getBoundingClientRect();
-      if(r.height<43.5)out.push('архив: '+b.textContent+' высота '+Math.round(r.height));
-      if(r.right>vw+0.5||r.left<-0.5)out.push('архив: '+b.textContent+' за краем');
-    }
-    return out;
-  })()`);
-  assert.deepEqual(archProblems, [], 'архивные кнопки корректны');
+  await cdp.waitFor(`!!document.querySelector('.archive-group .panel.in-list select')`);
+  assert.deepEqual(await cdp.eval(rectCheckExpr), [], 'контролы с открытой панелью архива');
 });
 
 test('save: stale SHA (409) не теряет черновик и показывает ошибку', async () => {
@@ -551,9 +604,292 @@ test('save: stale SHA (409) не теряет черновик и показыв
   assert.equal(onDisk.groups[1].name, 'Дом (изменено извне)', 'чужая правка не затёрта');
 });
 
+test('mouse: после отменённого/no-op drag следующий клик открывает редактор', async () => {
+  await enterEdit();
+  const openAndClose = async (what) => {
+    const r = await rowPart(G('rabota'), 0, 'name');
+    await cdp.click(r.x, r.y);
+    await cdp.waitFor(`!!document.querySelector('${G('rabota')} .panel.in-list')`, 2000).catch(() => {
+      throw new Error(`клик после «${what}» не открыл редактор`);
+    });
+    await cdp.click(r.x, r.y); // повторный клик закрывает панель
+    await sleep(100);
+    assert.equal(await cdp.eval(`!!document.querySelector('${G('rabota')} .panel.in-list')`), false, `панель закрыта после «${what}»`);
+  };
+  const dragWithoutRelease = async () => {
+    const src = await rowPart(G('rabota'), 0, 'name');
+    const mid = await rowPart(G('rabota'), 2, 'row');
+    await cdp.mouse('mousePressed', src.x, src.y);
+    for (let i = 1; i <= 6; i++) {
+      await cdp.mouse('mouseMoved', src.x, src.y + ((mid.y - src.y) * i) / 6, { pressed: true });
+      await sleep(16);
+    }
+    return mid;
+  };
+  // 1. Escape: фокус возвращается на ручку, следующий клик работает.
+  let mid = await dragWithoutRelease();
+  await cdp.key('Escape', 'Escape', 27);
+  assert.equal(await cdp.eval(`document.activeElement.classList.contains('handle')`), true, 'фокус на ручке после Escape');
+  await cdp.mouse('mouseReleased', mid.x, mid.y);
+  await sleep(80);
+  await openAndClose('Escape');
+  // 2. Недопустимый drop (savebar).
+  const src2 = await rowPart(G('rabota'), 0, 'name');
+  const savebar = await rectOf('#savebar');
+  await cdp.mouseDrag(src2.x, src2.y, savebar.x, savebar.y, { steps: 8 });
+  await openAndClose('drop на savebar');
+  // 3. No-op drop в тот же слот.
+  const src3 = await rowPart(G('rabota'), 0, 'name');
+  await cdp.mouseDrag(src3.x, src3.y, src3.x, src3.y + 10, { steps: 5 });
+  await openAndClose('no-op');
+  // 4. Принудительная потеря capture.
+  await cdp.eval(`window.__pidc=undefined;document.addEventListener('pointerdown',e=>{if(window.__pidc===undefined)window.__pidc=e.pointerId},true)`);
+  mid = await dragWithoutRelease();
+  await cdp.eval(`document.documentElement.releasePointerCapture(window.__pidc)`);
+  await cdp.mouse('mouseMoved', mid.x, mid.y + 5, { pressed: true });
+  await sleep(80);
+  await cdp.mouse('mouseReleased', mid.x, mid.y + 5);
+  await sleep(80);
+  await openAndClose('потеря capture');
+  const st = await state();
+  assert.equal(st.dirty, false, 'отменённые жесты не меняют данные');
+  await noDragLeftovers();
+});
+
+test('mouse: группа первая→последняя→первая с автопрокруткой у краёв и вставкой', async () => {
+  await enterEdit();
+  // Вниз: указатель неподвижен у нижнего края, автопрокрутка довозит до конца.
+  const name = await rectOf('#rabota h2 .group-name');
+  await cdp.mouse('mousePressed', name.x, name.y);
+  const edgeY = await cdp.eval(`innerHeight-document.querySelector('#savebar').offsetHeight-30`);
+  for (let i = 1; i <= 10; i++) {
+    await cdp.mouse('mouseMoved', name.x, name.y + ((edgeY - name.y) * i) / 10, { pressed: true });
+    await sleep(16);
+  }
+  const bottomY = await waitScrollStable();
+  assert.ok(bottomY > 400, `автопрокрутка дошла до низа (scrollY=${bottomY})`);
+  // Отпускаем ниже середины последней группы — placeholder в конце списка.
+  const limit = await cdp.eval(`innerHeight-document.querySelector('#savebar').offsetHeight`);
+  const rz = await centerExpr(`document.getElementById('raznoe')`);
+  const relY = Math.min(rz.bottom - 15, limit - 10);
+  assert.ok(relY > rz.y, 'точка отпускания ниже середины последней группы');
+  await cdp.mouse('mouseMoved', rz.x, relY, { pressed: true });
+  await sleep(80);
+  const phNext = await cdp.eval(`document.querySelector('#groups > .drag-placeholder')?.nextElementSibling?.className??null`);
+  assert.ok(phNext && phNext.includes('add-line'), `placeholder в конце списка групп (next=${phNext})`);
+  await cdp.mouse('mouseReleased', rz.x, relY);
+  await sleep(150);
+  let st = await state();
+  assert.equal(st.groups[7].id, 'rabota', 'группа в конце после автопрокрутки вниз');
+  await noDragLeftovers();
+  // Вверх: с нижней позиции удерживаем у верхнего края до упора и вставляем первой.
+  const name2 = await rectOf('#rabota h2 .group-name');
+  await cdp.mouse('mousePressed', name2.x, name2.y);
+  for (let i = 1; i <= 10; i++) {
+    await cdp.mouse('mouseMoved', name2.x, name2.y + ((60 - name2.y) * i) / 10, { pressed: true });
+    await sleep(16);
+  }
+  const topY = await waitScrollStable();
+  assert.ok(topY <= 1, `автопрокрутка дошла до верха (scrollY=${topY})`);
+  const dom = await centerExpr(`document.getElementById('dom')`);
+  await cdp.mouse('mouseMoved', dom.x, dom.top + 5, { pressed: true });
+  await sleep(80);
+  await cdp.mouse('mouseReleased', dom.x, dom.top + 5);
+  await sleep(150);
+  st = await state();
+  assert.deepEqual(st.groups.map((g) => g.id).slice(0, 2), ['rabota', 'dom'], 'группа снова первая');
+  await noDragLeftovers();
+});
+
+test('touch: удержание тащит заголовок группы и закрепление', {
+  mobile: true,
+  mutate: (f) => {
+    for (const g of f.groups) g.items = g.items.slice(0, 2);
+    f.pinned = [u('ra-2'), u('do-1')];
+  },
+}, async () => {
+  await enterEdit();
+  // Группа: удержание на свободной области заголовка (имя группы); обе
+  // группы прокручены в видимую область вне зоны автопрокрутки.
+  await scrollGroupToTop('rabota');
+  const name = await centerExpr(`document.querySelector('#rabota h2 .group-name')`);
+  await cdp.touch('touchStart', [{ x: name.x, y: name.y }]);
+  await sleep(400);
+  assert.equal(await cdp.eval(`!!document.querySelector('.drag-ghost')`), true, 'удержание активирует drag группы');
+  const dom = await centerExpr(`document.getElementById('dom')`);
+  await cdp.touchMoveSeq(name.x, name.y, dom.x, dom.bottom - 20, 12);
+  await cdp.touch('touchEnd', []);
+  await sleep(150);
+  let st = await state();
+  assert.deepEqual(st.groups.map((g) => g.id).slice(0, 2), ['dom', 'rabota'], 'группа перенесена touch-удержанием');
+  await noDragLeftovers();
+  // Закрепление: удержание на строке верхнего блока.
+  await scrollTo(0);
+  const p0 = await rowPart('#focus-section .list', 0, 'name');
+  const p1 = await rowPart('#focus-section .list', 1, 'row');
+  await cdp.touch('touchStart', [{ x: p0.x, y: p0.y }]);
+  await sleep(400);
+  assert.equal(await cdp.eval(`!!document.querySelector('.drag-ghost')`), true, 'удержание активирует drag закрепления');
+  await cdp.touchMoveSeq(p0.x, p0.y, p1.x, p1.top + p1.h * 0.9, 10);
+  await cdp.touch('touchEnd', []);
+  await sleep(150);
+  st = await state();
+  assert.deepEqual(st.pinned, [u('do-1'), u('ra-2')], 'закрепление перенесено touch-удержанием');
+  await noDragLeftovers();
+});
+
+test('mouse: удаление карточки с подтверждением (отказ и согласие)', async () => {
+  await enterEdit();
+  const del = await centerExpr(`document.querySelectorAll('${G('rabota')} .row')[1].querySelector('.btn-del.quick-action')`);
+  cdp.dialogAction = 'dismiss';
+  await cdp.click(del.x, del.y);
+  await sleep(150);
+  let st = await state();
+  assert.equal(st.groups[0].items.length, 6, 'отказ от подтверждения не удаляет');
+  assert.equal(st.dirty, false);
+  cdp.dialogAction = 'accept';
+  await cdp.click(del.x, del.y);
+  await sleep(150);
+  st = await state();
+  assert.equal(st.groups[0].items.length, 5, 'подтверждение удаляет карточку');
+  assert.ok(!st.groups[0].items.includes(u('ra-2')));
+  assert.ok(!st.pinned.includes(u('ra-2')), 'pin удалённой карточки снят');
+});
+
+test('archive: быстрые действия — в архив, восстановление, удаление с подтверждением', async () => {
+  await enterEdit();
+  // 📦 на закреплённой ra-2: уходит в архив, pin снимается, подтверждение не нужно.
+  const arch = await centerExpr(`document.querySelectorAll('${G('rabota')} .row')[1].querySelector('.quick-action:not(.btn-del)')`);
+  await cdp.click(arch.x, arch.y);
+  await sleep(150);
+  let st = await state();
+  assert.equal(st.groups[0].items.length, 5);
+  assert.ok(!st.pinned.includes(u('ra-2')), 'архивирование снимает pin');
+  let archive = await cdp.eval(`data.archive.map(e=>({url:e.item[3],groupId:e.groupId,position:e.position}))`);
+  assert.equal(archive.length, 3);
+  const entry = archive.find((e) => e.url === u('ra-2'));
+  assert.deepEqual(entry, { url: u('ra-2'), groupId: 'rabota', position: 1 }, 'метаданные архивной записи');
+  // Восстановление в существующую исходную группу одним нажатием, на прежнюю позицию.
+  await cdp.eval(`[...document.querySelectorAll('.archive-group .row')].find(x=>x.querySelector('.name')?.textContent==='Архивный с группой').scrollIntoView({block:'center',behavior:'instant'})`);
+  await sleep(80);
+  const restore = await centerExpr(`[...document.querySelectorAll('.archive-group .row')].find(x=>x.querySelector('.name')?.textContent==='Архивный с группой').querySelector('.quick-action:not(.btn-del)')`);
+  await cdp.click(restore.x, restore.y);
+  await sleep(150);
+  st = await state();
+  assert.deepEqual(st.groups[1].items, [u('do-1'), u('arh-1'), u('do-2'), u('do-3'), u('do-4')], 'восстановление на исходную позицию');
+  assert.equal(await cdp.eval(`data.archive.length`), 2);
+  // Удаление архивной записи: отказ, затем согласие. У записи без исходной
+  // группы нет кнопки быстрого восстановления — только «Восстановить…» и удаление.
+  await cdp.eval(`[...document.querySelectorAll('.archive-group .row')].find(x=>x.querySelector('.name')?.textContent==='Архивный без группы').scrollIntoView({block:'center',behavior:'instant'})`);
+  await sleep(80);
+  assert.equal(await cdp.eval(`!![...document.querySelectorAll('.archive-group .row')].find(x=>x.querySelector('.name')?.textContent==='Архивный без группы').querySelector('.quick-action:not(.btn-del)')`), false, 'у осиротевшей записи нет кнопки быстрого восстановления');
+  const delBtn = await centerExpr(`[...document.querySelectorAll('.archive-group .row')].find(x=>x.querySelector('.name')?.textContent==='Архивный без группы').querySelector('.btn-del')`);
+  cdp.dialogAction = 'dismiss';
+  await cdp.click(delBtn.x, delBtn.y);
+  await sleep(150);
+  assert.equal(await cdp.eval(`data.archive.length`), 2, 'отказ не удаляет из архива');
+  cdp.dialogAction = 'accept';
+  await cdp.click(delBtn.x, delBtn.y);
+  await sleep(150);
+  assert.equal(await cdp.eval(`data.archive.length`), 1, 'подтверждение удаляет запись');
+  assert.equal((await state()).dirty, true);
+});
+
+test('anchor: первое закрепление и открепление последнего (пустой блок) ≤2 CSS px', { mutate: (f) => { f.pinned = []; } }, async () => {
+  await enterEdit();
+  assert.equal(await cdp.eval(`!!document.querySelector('#focus-section')`), false, 'блок закреплений пуст');
+  const uchebaTop = await cdp.eval(`document.getElementById('ucheba').getBoundingClientRect().top+scrollY`);
+  await scrollTo(uchebaTop - 300);
+  const name = 'Учёба 2';
+  const clickPin = () => cdp.eval(`(()=>{
+    const rows=[...document.querySelectorAll('#groups .row')];
+    rows.find(x=>x.querySelector('.name')?.textContent===${S(name)}).querySelector('.pin-btn').click();
+  })()`);
+  const before = await rowTopByName(name);
+  await clickPin(); // первое закрепление: блок появляется над контентом
+  await sleep(150);
+  assert.equal(await cdp.eval(`data.pinned.length`), 1);
+  const after = await rowTopByName(name);
+  assert.ok(Math.abs(after - before) <= 2, `первый pin: сдвиг ${Math.abs(after - before)}px ≤ 2px`);
+  await clickPin(); // открепление последнего: блок исчезает целиком
+  await sleep(150);
+  assert.equal(await cdp.eval(`data.pinned.length`), 0);
+  assert.equal(await cdp.eval(`!!document.querySelector('#focus-section')`), false);
+  const after2 = await rowTopByName(name);
+  assert.ok(Math.abs(after2 - before) <= 2, `последний unpin: сдвиг ${Math.abs(after2 - before)}px ≤ 2px`);
+});
+
+test('editor: Cancel и Save клавиатурой во время активного drag отменяют жест чисто', async () => {
+  await enterEdit();
+  // Черновик + активный drag, затем Cancel (Enter на кнопке).
+  await cdp.eval(`document.querySelector('${G('rabota')} .row .handle').focus()`);
+  await cdp.key('ArrowDown', 'ArrowDown', 40); // dirty: [ra-2, ra-1, ...]
+  let src = await rowPart(G('dom'), 0, 'name');
+  let mid = await rowPart(G('dom'), 2, 'row');
+  await cdp.mouse('mousePressed', src.x, src.y);
+  for (let i = 1; i <= 6; i++) {
+    await cdp.mouse('mouseMoved', src.x, src.y + ((mid.y - src.y) * i) / 6, { pressed: true });
+    await sleep(16);
+  }
+  assert.equal(await cdp.eval(`!!document.querySelector('.drag-ghost')`), true);
+  await cdp.eval(`document.querySelector('#cancel').focus()`);
+  await cdp.key('Enter', 'Enter', 13, '\r'); // confirm принимается автоматически
+  await cdp.waitFor(`!editing`, 3000);
+  await noDragLeftovers();
+  await cdp.mouse('mouseReleased', mid.x, mid.y);
+  await sleep(100);
+  let st = await state();
+  assert.deepEqual(st.groups[0].items.slice(0, 2), [u('ra-1'), u('ra-2')], 'Cancel откатил черновик, drop не применился');
+  assert.deepEqual(st.groups[1].items[0], u('do-1'));
+  // Save во время активного drag: применяется черновик, не drop.
+  await enterEdit();
+  await cdp.eval(`document.querySelector('${G('rabota')} .row .handle').focus()`);
+  await cdp.key('ArrowDown', 'ArrowDown', 40);
+  src = await rowPart(G('dom'), 0, 'name');
+  mid = await rowPart(G('dom'), 2, 'row');
+  await cdp.mouse('mousePressed', src.x, src.y);
+  for (let i = 1; i <= 6; i++) {
+    await cdp.mouse('mouseMoved', src.x, src.y + ((mid.y - src.y) * i) / 6, { pressed: true });
+    await sleep(16);
+  }
+  assert.equal(await cdp.eval(`!!document.querySelector('.drag-ghost')`), true);
+  await cdp.eval(`document.querySelector('#save').focus()`);
+  await cdp.key('Enter', 'Enter', 13, '\r');
+  await cdp.waitFor(`!editing&&!dirty`, 5000);
+  await noDragLeftovers();
+  await cdp.mouse('mouseReleased', mid.x, mid.y);
+  await sleep(100);
+  const saved = JSON.parse(fs.readFileSync(fixtureFile, 'utf8'));
+  assert.deepEqual(saved.groups[0].items.map((it) => it[3]).slice(0, 2), [u('ra-2'), u('ra-1')], 'Save сохранил черновик');
+  assert.deepEqual(saved.groups[1].items.map((it) => it[3])[0], u('do-1'), 'drop во время Save не применился');
+});
+
+test('keyboard: End уводит фокус в видимую область (ensureVisible над savebar)', async () => {
+  await enterEdit();
+  await scrollTo(0);
+  await cdp.eval(`document.querySelector('#rabota h2 .handle').focus()`);
+  await cdp.key('End', 'End', 35); // группа уезжает в конец длинной страницы
+  await sleep(150);
+  const visible = await cdp.eval(`(()=>{
+    const r=document.activeElement.getBoundingClientRect();
+    const bar=document.querySelector('#savebar');
+    const limit=innerHeight-(bar&&!bar.hidden?bar.offsetHeight:0);
+    return r.top>=0&&r.bottom<=limit&&document.activeElement.dataset.focusKey==='group:rabota';
+  })()`);
+  assert.equal(visible, true, 'сфокусированная ручка видна выше savebar');
+});
+
 // --- Скриншоты (запускаются при --screenshots) ---
 
 async function screenshots(dir) {
+  const archivePrep = async () => {
+    await cdp.eval(`(()=>{
+      const row=[...document.querySelectorAll('.archive-group .row')].find(x=>x.querySelector('.name')?.textContent==='Архивный без группы');
+      row.scrollIntoView({block:'center',behavior:'instant'});
+      row.querySelector('.edit-action').click();
+    })()`);
+    await cdp.waitFor(`!!document.querySelector('.archive-group .panel.in-list select')`);
+  };
   const shots = [
     { name: 'view-390-light', width: 390, height: 844, dark: false, edit: false },
     { name: 'edit-390-light', width: 390, height: 844, dark: false, edit: true },
@@ -561,12 +897,17 @@ async function screenshots(dir) {
     { name: 'edit-320-light', width: 320, height: 568, dark: false, edit: true },
     { name: 'view-390-dark', width: 390, height: 844, dark: true, edit: false },
     { name: 'edit-390-dark', width: 390, height: 844, dark: true, edit: true },
+    { name: 'view-320-dark', width: 320, height: 568, dark: true, edit: false },
+    { name: 'edit-320-dark', width: 320, height: 568, dark: true, edit: true },
+    { name: 'edit-390-light-archive', width: 390, height: 844, dark: false, edit: true, prep: archivePrep },
+    { name: 'edit-320-dark-archive', width: 320, height: 568, dark: true, edit: true, prep: archivePrep },
   ];
   for (const s of shots) {
     await reset({ width: s.width, height: s.height, mobile: true });
     await cdp.setDarkMode(s.dark);
     await sleep(100);
     if (s.edit) await enterEdit();
+    if (s.prep) await s.prep();
     await cdp.screenshot(path.join(dir, `${s.name}.png`));
     // Горизонтальный overflow недопустим.
     const overflow = await cdp.eval(`document.documentElement.scrollWidth-document.documentElement.clientWidth`);
@@ -611,6 +952,7 @@ async function main() {
         mobile: !!t.opts.mobile,
         width: t.opts.width || (t.opts.mobile ? 390 : 800),
         height: t.opts.height || (t.opts.mobile ? 844 : 1200),
+        mutate: t.opts.mutate,
       });
       await t.fn();
       pass++;
